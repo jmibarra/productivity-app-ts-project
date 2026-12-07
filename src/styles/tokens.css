@@ -1,0 +1,35 @@
+:root {
+  /* Superficies y bordes */
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --border-default: #E2E8F0;
+
+  /* Texto */
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #94A3B8;
+
+  /* Acento */
+  --accent-primary: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-soft: #EFF6FF;
+
+  /* Semánticos */
+  --status-success: #16A34A;
+  --status-warning: #D97706;
+  --status-danger: #DC2626;
+
+  /* Paleta fija de notas */
+  --note-palette-1: #FEF9C3;
+  --note-palette-2: #DCFCE7;
+  --note-palette-3: #DBEAFE;
+  --note-palette-4: #FCE7F3;
+  --note-palette-5: #EDE9FE;
+  --note-palette-6: #FFEDD5;
+
+  /* Radios */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+}
