@@ -1,161 +1,97 @@
-import React, { Dispatch, SetStateAction, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import {
-	TextField,
-	Button,
-	Box,
-	Typography,
-	Alert,
-	Stack,
-} from "@mui/material";
-import { properties } from "../../properties";
+import React, { useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useAuth } from '../../context/AuthContext';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
+import { useToast } from '../ui/Toast';
 
-interface Props {
-	isLoggedIn: Boolean;
-	setIsLoggedIn: Dispatch<SetStateAction<boolean>>;
-}
+const loginSchema = z.object({
+    email: z.string().trim().email('Ingresa un correo válido'),
+    password: z.string().min(1, 'Ingresa tu contraseña'),
+});
 
-const Login = ({ isLoggedIn, setIsLoggedIn }: Props) => {
-	const [email, setEmail] = useState("");
-	const [password, setPassword] = useState("");
-	const [error, setError] = useState(false);
-	const [errorMessage, setErrorMessage] = useState("");
-	const [success, setSuccess] = useState(false);
+type LoginFormValues = z.infer<typeof loginSchema>;
 
-	const navigate = useNavigate();
+const Login: React.FC = () => {
+    const { isAuthenticated, login } = useAuth();
+    const navigate = useNavigate();
+    const { toast } = useToast();
+    const [submitError, setSubmitError] = useState<string | null>(null);
 
-	const handleEmailChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-		setEmail(event.target.value);
-	};
+    const {
+        register,
+        handleSubmit,
+        formState: { errors, isSubmitting },
+    } = useForm<LoginFormValues>({
+        resolver: zodResolver(loginSchema),
+    });
 
-	const handlePasswordChange = (
-		event: React.ChangeEvent<HTMLInputElement>
-	) => {
-		setPassword(event.target.value);
-	};
+    if (isAuthenticated) {
+        return <Navigate to="/todos" replace />;
+    }
 
-	const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-		setError(false);
-		setSuccess(false);
-		event.preventDefault();
-		const response = await fetch(properties.api_url + "/auth/login", {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify({ email, password }),
-			credentials: "include",
-		});
+    const onSubmit = async (values: LoginFormValues) => {
+        setSubmitError(null);
+        try {
+            await login(values);
+            toast({ title: 'Sesión iniciada', variant: 'success' });
+            navigate('/todos');
+        } catch {
+            setSubmitError('Credenciales inválidas. Verifica tu correo y contraseña.');
+        }
+    };
 
-		if (response.ok) {
-			const data = await response.json();
-			setIsLoggedIn(true);
-			setSuccess(true);
-			localStorage.setItem(
-				"PROD-APP-AUTH",
-				data.authentication.sessionToken
-			);
-			setTimeout(() => {
-				navigate("/");
-			}, 1000);
-		} else {
-			setError(true);
-			setErrorMessage(
-				response.statusText === "Forbidden"
-					? "Las credenciales ingresadas no son válidas"
-					: response.statusText
-			);
-		}
-	};
+    return (
+        <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4">
+            <div className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 shadow-sm">
+                <div className="mb-6">
+                    <h1 className="text-2xl font-bold text-[var(--text-primary)]">Iniciar sesión</h1>
+                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                        Accede a tus tareas, notas y hábitos diarios.
+                    </p>
+                </div>
 
-	return (
-		<Box
-			display="flex"
-			justifyContent="center"
-			alignItems="center"
-			minHeight="100vh"
-			bgcolor="background.default"
-			p={3}
-		>
-			<Box
-				component="form"
-				onSubmit={handleSubmit}
-				sx={{
-					width: { xs: "90%", sm: "400px" },
-					p: 4,
-					borderRadius: 2,
-					boxShadow: 3,
-					bgcolor: "background.paper",
-				}}
-			>
-				<Typography variant="h4" align="center" gutterBottom>
-					Iniciar Sesión
-				</Typography>
+                {submitError && (
+                    <div
+                        role="alert"
+                        className="mb-4 rounded-[var(--radius-sm)] border border-red-200 bg-red-50 px-3 py-2 text-sm text-[var(--status-danger)]"
+                    >
+                        {submitError}
+                    </div>
+                )}
 
-				<Stack spacing={2}>
-					<TextField
-						fullWidth
-						variant="outlined"
-						label="Email"
-						value={email}
-						onChange={handleEmailChange}
-						autoComplete="email"
-					/>
-					<TextField
-						fullWidth
-						variant="outlined"
-						label="Contraseña"
-						type="password"
-						value={password}
-						onChange={handlePasswordChange}
-						autoComplete="current-password"
-					/>
-					<Button
-						type="submit"
-						variant="contained"
-						color="primary"
-						fullWidth
-						size="large"
-						sx={{
-							textTransform: "none",
-							fontWeight: "bold",
-						}}
-					>
-						Login
-					</Button>
-					<Typography variant="overline" align="center" gutterBottom>
-						¿No tienes cuenta?
-					</Typography>
+                <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                    <Input
+                        label="Correo electrónico"
+                        type="email"
+                        placeholder="nombre@correo.com"
+                        error={errors.email?.message}
+                        {...register('email')}
+                    />
+                    <Input
+                        label="Contraseña"
+                        type="password"
+                        placeholder="••••••••"
+                        error={errors.password?.message}
+                        {...register('password')}
+                    />
+                    <Button type="submit" className="w-full" disabled={isSubmitting}>
+                        {isSubmitting ? 'Ingresando...' : 'Ingresar'}
+                    </Button>
+                </form>
 
-					<Button
-						variant="text"
-						onClick={() => {
-							navigate("/register");
-						}}
-					>
-						Registrarse
-					</Button>
-				</Stack>
-
-				{(error || success) && (
-					<Box mt={2}>
-						{error && (
-							<Alert severity="error">
-								<Typography>{errorMessage}</Typography>
-							</Alert>
-						)}
-						{success && (
-							<Alert severity="success">
-								<Typography>
-									Sesión iniciada correctamente
-								</Typography>
-							</Alert>
-						)}
-					</Box>
-				)}
-			</Box>
-		</Box>
-	);
+                <p className="mt-6 text-center text-sm text-[var(--text-secondary)]">
+                    ¿No tienes cuenta?{' '}
+                    <Link to="/register" className="font-medium text-[var(--accent-primary)] hover:underline">
+                        Regístrate aquí
+                    </Link>
+                </p>
+            </div>
+        </div>
+    );
 };
 
 export default Login;
