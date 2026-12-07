@@ -1,13 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Tasks from '../components/tasks/Tasks';
-import { taskListsService } from '../services/taskListsServices';
+import { listFoldersService, taskListsService } from '../services/taskListsServices';
 import { tasksService } from '../services/tasksServices';
 import { renderWithProviders } from './testUtils';
 
 vi.mock('../services/taskListsServices', () => ({
     taskListsService: {
+        getAll: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
+        reorder: vi.fn(),
+        remove: vi.fn(),
+    },
+    listFoldersService: {
         getAll: vi.fn(),
         create: vi.fn(),
         update: vi.fn(),
@@ -27,6 +34,7 @@ vi.mock('../services/tasksServices', () => ({
 describe('Tasks & Lists Flow', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.mocked(listFoldersService.getAll).mockResolvedValue([]);
     });
 
     it('lista tareas, crea tarea rápida y elimina una tarea', async () => {
@@ -117,6 +125,55 @@ describe('Tasks & Lists Flow', () => {
                     priority: 1,
                 })
             );
+        });
+    });
+
+    it('muestra árbol lateral con carpetas, permite crear carpeta y mover listas por drag-and-drop', async () => {
+        vi.mocked(listFoldersService.getAll).mockResolvedValue([
+            { _id: 'f1', name: 'Proyectos', order: 1, creator: 'u1', color: '#475569' },
+        ]);
+        vi.mocked(listFoldersService.create).mockResolvedValue({
+            _id: 'f2',
+            name: 'Hogar',
+            order: 2,
+            creator: 'u1',
+            color: '#475569',
+        });
+        vi.mocked(taskListsService.getAll).mockResolvedValue([
+            { _id: 'l1', name: 'Frontend', order: 0, creator: 'u1', color: '#2563EB', folder: null },
+        ]);
+        vi.mocked(taskListsService.reorder).mockResolvedValue([
+            { _id: 'l1', name: 'Frontend', order: 0, creator: 'u1', color: '#2563EB', folder: 'f1' },
+        ]);
+        vi.mocked(tasksService.getAll).mockResolvedValue({ tasks: [], count: 0 });
+
+        const user = userEvent.setup();
+        renderWithProviders(<Tasks />);
+
+        expect(await screen.findByText('Proyectos')).toBeInTheDocument();
+        expect(screen.getByText('Frontend')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Nueva carpeta' }));
+        await user.type(screen.getByLabelText('Nombre de la carpeta'), 'Hogar');
+        await user.click(screen.getByRole('button', { name: 'Guardar carpeta' }));
+
+        await waitFor(() => {
+            expect(listFoldersService.create).toHaveBeenCalledWith({
+                name: 'Hogar',
+                color: '#475569',
+            });
+        });
+
+        const draggableList = screen.getByLabelText('Arrastrar lista Frontend');
+        const targetFolder = screen.getByLabelText('Carpeta Proyectos');
+
+        fireEvent.dragStart(draggableList);
+        fireEvent.drop(targetFolder);
+
+        await waitFor(() => {
+            expect(taskListsService.reorder).toHaveBeenCalledWith([
+                { id: 'l1', order: 0, folder: 'f1' },
+            ]);
         });
     });
 });

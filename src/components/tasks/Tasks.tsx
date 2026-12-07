@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Task } from '../../interfaces/tasks';
 import { TasksQueryParams } from '../../services/tasksServices';
-import { useLists } from '../../hooks/useLists';
+import { useListFolders, useLists } from '../../hooks/useLists';
 import { useCreateTask, useDeleteTask, useTasks, useUpdateTask } from '../../hooks/useTasks';
-import SelectedListDisplayComponent from './SelectedListDisplayComponent';
+import ListsTreeSidebar from './ListsTreeSidebar';
 import FilterAndSortComponent from './FilterAndSortComponent';
 import TaskQuickInput from './TaskQuickInput';
 import TaskList from './TaskList';
@@ -26,12 +26,14 @@ const Tasks: React.FC = () => {
     const [editingTask, setEditingTask] = useState<Task | null>(null);
 
     const listsQuery = useLists();
+    const foldersQuery = useListFolders();
     const tasksQuery = useTasks({ page, limit: PAGE_SIZE, sortBy, sortDirection, listId: selectedListId });
     const createTask = useCreateTask();
     const updateTask = useUpdateTask();
     const deleteTask = useDeleteTask();
 
     const lists = listsQuery.data ?? [];
+    const folders = foldersQuery.data ?? [];
     const tasks = tasksQuery.data?.tasks ?? [];
     const totalCount = tasksQuery.data?.count ?? 0;
     const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
@@ -120,69 +122,81 @@ const Tasks: React.FC = () => {
                 </Button>
             </div>
 
-            <SelectedListDisplayComponent
-                lists={lists}
-                selectedListId={selectedListId}
-                onSelectList={handleSelectList}
-            />
-
-            <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
-                <TaskQuickInput onCreateQuickTask={handleQuickCreate} isSubmitting={createTask.isPending} />
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <span className="text-xs text-[var(--text-muted)]">{totalCount} tareas en total</span>
-                    <FilterAndSortComponent
-                        sortBy={sortBy}
-                        sortDirection={sortDirection}
-                        onChangeSortBy={setSortBy}
-                        onToggleDirection={() => setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="lg:col-span-4 xl:col-span-3">
+                    <ListsTreeSidebar
+                        lists={lists}
+                        folders={folders}
+                        selectedListId={selectedListId}
+                        onSelectList={handleSelectList}
                     />
                 </div>
+
+                <div className="space-y-4 lg:col-span-8 xl:col-span-9">
+                    <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
+                        <TaskQuickInput onCreateQuickTask={handleQuickCreate} isSubmitting={createTask.isPending} />
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <span className="text-xs text-[var(--text-muted)]">{totalCount} tareas en total</span>
+                            <FilterAndSortComponent
+                                sortBy={sortBy}
+                                sortDirection={sortDirection}
+                                onChangeSortBy={setSortBy}
+                                onToggleDirection={() => setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                            />
+                        </div>
+                    </div>
+
+                    {tasksQuery.isLoading ? (
+                        <div className="space-y-2.5">
+                            <Skeleton className="h-14 w-full" />
+                            <Skeleton className="h-14 w-full" />
+                            <Skeleton className="h-14 w-full" />
+                        </div>
+                    ) : tasksQuery.isError ? (
+                        <div
+                            role="alert"
+                            className="rounded-[var(--radius-md)] border border-red-200 bg-red-50 p-4 text-sm text-[var(--status-danger)]"
+                        >
+                            No se pudieron cargar las tareas. Intenta nuevamente.
+                        </div>
+                    ) : (
+                        <TaskList
+                            tasks={tasks}
+                            lists={lists}
+                            onToggleComplete={handleToggleComplete}
+                            onSelectTask={(task) => {
+                                setEditingTask(task);
+                                setModalOpen(true);
+                            }}
+                            onDeleteTask={handleDeleteTask}
+                        />
+                    )}
+
+                    {totalPages > 1 && (
+                        <div className="flex items-center justify-between pt-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={page <= 1}
+                                onClick={() => setPage((p) => p - 1)}
+                            >
+                                Anterior
+                            </Button>
+                            <span className="text-xs text-[var(--text-secondary)]">
+                                Página {page} de {totalPages}
+                            </span>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={page >= totalPages}
+                                onClick={() => setPage((p) => p + 1)}
+                            >
+                                Siguiente
+                            </Button>
+                        </div>
+                    )}
+                </div>
             </div>
-
-            {tasksQuery.isLoading ? (
-                <div className="space-y-2.5">
-                    <Skeleton className="h-14 w-full" />
-                    <Skeleton className="h-14 w-full" />
-                    <Skeleton className="h-14 w-full" />
-                </div>
-            ) : tasksQuery.isError ? (
-                <div
-                    role="alert"
-                    className="rounded-[var(--radius-md)] border border-red-200 bg-red-50 p-4 text-sm text-[var(--status-danger)]"
-                >
-                    No se pudieron cargar las tareas. Intenta nuevamente.
-                </div>
-            ) : (
-                <TaskList
-                    tasks={tasks}
-                    lists={lists}
-                    onToggleComplete={handleToggleComplete}
-                    onSelectTask={(task) => {
-                        setEditingTask(task);
-                        setModalOpen(true);
-                    }}
-                    onDeleteTask={handleDeleteTask}
-                />
-            )}
-
-            {totalPages > 1 && (
-                <div className="flex items-center justify-between pt-2">
-                    <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                        Anterior
-                    </Button>
-                    <span className="text-xs text-[var(--text-secondary)]">
-                        Página {page} de {totalPages}
-                    </span>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={page >= totalPages}
-                        onClick={() => setPage((p) => p + 1)}
-                    >
-                        Siguiente
-                    </Button>
-                </div>
-            )}
 
             <TaskDetailViewModal
                 open={modalOpen}
