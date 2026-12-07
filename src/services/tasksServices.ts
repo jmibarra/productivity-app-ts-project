@@ -1,65 +1,49 @@
-import { Task } from "../interfaces";
-import { properties } from "../properties";
+import { apiClient } from './apiClient';
+import { Task, TasksResponse } from '../interfaces/tasks';
 
-const getHeaders = () => {
-	const headers = new Headers();
-	headers.append("Content-Type", "application/json");
-	return headers;
-};
+export interface TasksQueryParams {
+    page?: number;
+    limit?: number;
+    sortBy?: 'createdAt' | 'updatedAt' | 'dueDate' | 'priority' | 'title' | 'completed';
+    sortDirection?: 'asc' | 'desc';
+    listId?: string | null;
+}
 
-export const fetchTasks = async (
-    page: number,
-    limit: number,
-    sortBy: string,
-    sortDirection: string,
-    listId: string | null
-) => {
-    const headers = getHeaders();
-    const url = buildFetchTaskUrl(page, limit, sortBy, sortDirection, listId)
-    const response = await fetch(
-        url,
-        { headers, credentials: "include" }
-    );
-    return response.json();
-};
+export interface CreateTaskPayload {
+    title: string;
+    description?: string;
+    completed?: boolean;
+    color?: string;
+    dueDate?: string | null;
+    priority?: number;
+    list?: string | null;
+    labels?: string[];
+}
 
-export const createTask = async (task: Task) => {
-    const headers = getHeaders();
-    return fetch(`${properties.api_url}/tasks`, {
-        method: "POST",
-        headers,
-        credentials: "include",
-        body: JSON.stringify(task),
-    }).then((res) => res.json());
-};
+export type UpdateTaskPayload = Partial<CreateTaskPayload>;
 
-export const deleteTaskById = async (id: string) => {
-    const headers = getHeaders();
-    return fetch(`${properties.api_url}/tasks/${id}`, {
-        method: "DELETE",
-        headers,
-        credentials: "include",
-    });
-};
-
-export const patchTask = async (
-    id: string,
-    data: Record<string, unknown>,
-) => {
-    const headers = getHeaders();
-    return fetch(`${properties.api_url}/tasks/${id}`, {
-        method: "PATCH",
-        headers,
-        credentials: "include",
-        body: JSON.stringify(data),
-    });
-};
-
-const buildFetchTaskUrl = ( page: number, limit: number, sortBy: string, sortDirection: string, listId: string | null) => {
-    let api_url = `${properties.api_url}/tasks`;
-    if(listId && listId !== "all-tasks")
-        api_url += `/list/${listId}?page=${page}&limit=${limit}&sortBy=${sortBy}&sortDirection=${sortDirection}`
-    else
-        api_url += `?page=${page}&limit=${limit}&sortBy=${sortBy}&sortDirection=${sortDirection}`
-    return api_url
+export const tasksService = {
+    getAll: async (params: TasksQueryParams = {}): Promise<TasksResponse> => {
+        const { page = 1, limit = 10, sortBy = 'createdAt', sortDirection = 'desc', listId } = params;
+        const endpoint = listId ? `/tasks/list/${listId}` : '/tasks';
+        const { data } = await apiClient.get<TasksResponse>(endpoint, {
+            params: { page, limit, sortBy, sortDirection },
+        });
+        return data;
+    },
+    getById: async (id: string): Promise<Task> => {
+        const { data } = await apiClient.get<Task>(`/tasks/${id}`);
+        return data;
+    },
+    create: async (payload: CreateTaskPayload): Promise<Task> => {
+        const { data } = await apiClient.post<Task>('/tasks', payload);
+        return data;
+    },
+    update: async (id: string, payload: UpdateTaskPayload): Promise<Task> => {
+        const { data } = await apiClient.patch<Task>(`/tasks/${id}`, payload);
+        return data;
+    },
+    remove: async (id: string): Promise<void> => {
+        await apiClient.delete(`/tasks/${id}`);
+    },
 };

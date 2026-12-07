@@ -1,135 +1,87 @@
-import { Task } from "../../interfaces";
+import React from 'react';
+import { format, isValid, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { Calendar, Trash2 } from 'lucide-react';
+import { Task as TaskModel, TaskList } from '../../interfaces/tasks';
+import { Checkbox } from '../ui/Checkbox';
+import { Badge } from '../ui/Badge';
 
-import Checkbox from "@mui/material/Checkbox";
-import IconButton from "@mui/material/IconButton";
-import DeleteIcon from "@mui/icons-material/Delete";
-import Priority from "../common/Priority/Priority";
-import { Box, Card, Typography } from "@mui/material";
-import DueDateComponent from "../common/DueDate/DueDateComponent";
-import HorizontalDivider from "../common/HorizontalDivider";
-import EmptyDateComponent from "../common/DueDate/EmptyDateComponent";
-import { useEffect, useState } from "react";
-
-interface Props {
-	task: Task;
-	index: number;
-	deleteTask: (id: string) => void;
-	toogleTask: (id: string, completed: boolean) => void;
-	handleSelectTask: (selectedTask: Task) => void;
-	updatePriority: (id: string, newPriority: number) => void;
-	updateDueDate: (id: string, dueDate: String) => void;
+interface TaskProps {
+    task: TaskModel;
+    list?: TaskList;
+    onToggleComplete: (task: TaskModel) => void;
+    onSelect: (task: TaskModel) => void;
+    onDelete: (taskId: string) => void;
 }
 
-const TaskComponent = ({
-	task,
-	deleteTask,
-	toogleTask,
-	handleSelectTask,
-	updatePriority,
-	updateDueDate,
-}: Props) => {
-	const labelId = `checkbox-list-label-${task._id}`;
-
-	const handleToggle = (id: string, completed: boolean) => () => {
-		toogleTask(id, completed);
-	};
-
-	const [currentDueDate, setCurrentDueDate] = useState<string | undefined>(
-		task.dueDate
-	);
-
-	useEffect(() => {
-		setCurrentDueDate(task.dueDate);
-	}, [task.dueDate]);
-
-	return (
-		<Card
-			sx={{
-				width: "100%",
-				borderRadius: "12px",
-				boxShadow: "0 2px 8px rgba(0,0,0,0.05)",
-				transition: "all 0.2s ease-in-out",
-				"&:hover": {
-					transform: "translateY(-2px)",
-					boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-				},
-			}}
-		>
-			<Box display="flex" alignItems="center" p={2}>
-				<Checkbox
-					edge="start"
-					checked={task.completed}
-					tabIndex={-1}
-					disableRipple
-					inputProps={{ "aria-labelledby": labelId }}
-					onClick={handleToggle(task._id, task.completed)}
-					sx={{ mr: 2 }}
-				/>
-				<Box
-					flexGrow={1}
-					onClick={() => handleSelectTask(task)}
-					sx={{ cursor: "pointer" }}
-				>
-					<Typography
-						variant="subtitle1"
-						sx={{
-							fontWeight: "bold",
-							textDecoration: task.completed ? "line-through" : "none",
-							color: task.completed ? "text.disabled" : "text.primary",
-						}}
-					>
-						{task.title}
-					</Typography>
-					{task.description && (
-						<Typography
-							variant="body2"
-							color="text.secondary"
-							sx={{
-								textDecoration: task.completed ? "line-through" : "none",
-								display: "-webkit-box",
-								WebkitLineClamp: 2,
-								WebkitBoxOrient: "vertical",
-								overflow: "hidden",
-							}}
-						>
-							{task.description}
-						</Typography>
-					)}
-				</Box>
-
-				<Box display="flex" alignItems="center" gap={1} ml={2}>
-					{currentDueDate ? (
-						<DueDateComponent
-							dueDate={currentDueDate}
-							updateDueDate={updateDueDate}
-							taskId={task._id}
-							setCurrentDueDate={setCurrentDueDate}
-						/>
-					) : (
-						<EmptyDateComponent
-							updateDueDate={updateDueDate}
-							taskId={task._id}
-							setCurrentDueDate={setCurrentDueDate}
-						/>
-					)}
-					<HorizontalDivider />
-					<Priority
-						priority={task.priority}
-						taskId={task._id}
-						updatePriority={updatePriority}
-					/>
-					<IconButton
-						edge="end"
-						aria-label="delete-action"
-						onClick={() => deleteTask(task._id)}
-						size="small"
-					>
-						<DeleteIcon fontSize="small" />
-					</IconButton>
-				</Box>
-			</Box>
-		</Card>
-	);
+const PRIORITY_LABELS: Record<number, { label: string; variant: 'default' | 'warning' | 'danger' }> = {
+    1: { label: 'Baja', variant: 'default' },
+    2: { label: 'Media', variant: 'warning' },
+    3: { label: 'Alta', variant: 'danger' },
 };
 
-export default TaskComponent;
+const formatDueDate = (value?: string) => {
+    if (!value) return null;
+    const parsed = parseISO(value);
+    if (!isValid(parsed)) return null;
+    return format(parsed, 'd MMM', { locale: es });
+};
+
+/**
+ * Tarjeta individual de tarea con estado, prioridad, fecha y acciones.
+ */
+const Task: React.FC<TaskProps> = ({ task, list, onToggleComplete, onSelect, onDelete }) => {
+    const formattedDate = formatDueDate(task.dueDate);
+    const priorityInfo = task.priority ? PRIORITY_LABELS[Number(task.priority)] : undefined;
+
+    return (
+        <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:border-slate-300">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+                <Checkbox
+                    checked={task.completed}
+                    onCheckedChange={() => onToggleComplete(task)}
+                    aria-label={`Marcar ${task.title}`}
+                />
+                <button
+                    type="button"
+                    onClick={() => onSelect(task)}
+                    className="flex min-w-0 flex-1 flex-col text-left cursor-pointer"
+                >
+                    <span
+                        className={`truncate text-sm font-medium ${
+                            task.completed
+                                ? 'text-[var(--text-muted)] line-through'
+                                : 'text-[var(--text-primary)]'
+                        }`}
+                    >
+                        {task.title}
+                    </span>
+                    {task.description && (
+                        <span className="truncate text-xs text-[var(--text-secondary)]">{task.description}</span>
+                    )}
+                </button>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+                {list && <Badge variant="accent">{list.name}</Badge>}
+                {priorityInfo && <Badge variant={priorityInfo.variant}>{priorityInfo.label}</Badge>}
+                {formattedDate && (
+                    <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
+                        <Calendar className="h-3.5 w-3.5" />
+                        {formattedDate}
+                    </span>
+                )}
+                <button
+                    type="button"
+                    aria-label={`Eliminar tarea ${task.title}`}
+                    onClick={() => onDelete(task._id)}
+                    className="rounded-[var(--radius-sm)] p-1.5 text-[var(--text-muted)] hover:bg-red-50 hover:text-[var(--status-danger)] cursor-pointer"
+                >
+                    <Trash2 className="h-4 w-4" />
+                </button>
+            </div>
+        </div>
+    );
+};
+
+export default Task;

@@ -1,69 +1,41 @@
-import IconButton from "@mui/material/IconButton";
-import AddTaskIcon from "@mui/icons-material/AddTask";
-import { CircularProgress, Divider } from "@mui/material";
-import Paper from "@mui/material/Paper";
-import InputBase from "@mui/material/InputBase";
-import { Task } from "../../interfaces";
-import { useState } from "react";
+import React, { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
 
-interface Props {
-	addTask: (task: Task) => void;
-	listId: string | null;
+interface TaskQuickInputProps {
+    onCreateQuickTask: (title: string) => Promise<void>;
+    isSubmitting: boolean;
 }
 
-const TaskQuickInputComponent = ({ addTask, listId }: Props) => {
-	const [taskTitle, setTaskTitle] = useState("");
-	const [loading, setLoading] = useState(false);
+/**
+ * Barra de creación rápida de tareas en la lista activa.
+ */
+const TaskQuickInput: React.FC<TaskQuickInputProps> = ({ onCreateQuickTask, isSubmitting }) => {
+    const [title, setTitle] = useState('');
 
-	const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		setTaskTitle(e.currentTarget.value);
-	};
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const trimmed = title.trim();
+        if (!trimmed) return;
+        await onCreateQuickTask(trimmed);
+        setTitle('');
+    };
 
-	const createNewTask = (taskTile: String): void => {
-		setLoading(true);
-		const newTask = {
-			_id: "",
-			title: taskTile,
-			completed: false,
-			list: listId ?? "",
-			priority: 4,
-		} as Task;
-		addTask(newTask);
-		setTaskTitle("");
-		setLoading(false);
-	};
-
-	return (
-		<>
-			<Paper
-				component="form"
-				sx={{
-					p: "2px 6px",
-					display: "flex",
-					alignItems: "center",
-					marginBottom: "10px",
-				}}
-			>
-				<InputBase
-					sx={{ ml: 1, flex: 1 }}
-					placeholder="Nueva tarea"
-					inputProps={{ "aria-label": "search google maps" }}
-					onChange={handleChange}
-					value={taskTitle}
-				/>
-				<Divider sx={{ height: 28, m: 0.5 }} orientation="vertical" />
-				<IconButton
-					color="primary"
-					sx={{ p: "10px" }}
-					aria-label="directions"
-					onClick={() => createNewTask(taskTitle)}
-					disabled={loading}
-				>
-					{loading ? <CircularProgress size={20} /> : <AddTaskIcon />}
-				</IconButton>
-			</Paper>
-		</>
-	);
+    return (
+        <form onSubmit={handleSubmit} className="flex gap-2">
+            <Input
+                aria-label="Agregar tarea rápida"
+                placeholder="Añadir una tarea rápida..."
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+            />
+            <Button type="submit" disabled={isSubmitting || !title.trim()}>
+                <Plus className="h-4 w-4" />
+                <span>Agregar</span>
+            </Button>
+        </form>
+    );
 };
 
-export default TaskQuickInputComponent;
+export default TaskQuickInput;

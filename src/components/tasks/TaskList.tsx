@@ -1,70 +1,53 @@
-import { useState } from "react";
-import { Task } from "../../interfaces";
-import TaskComponent from "./Task";
-import TaskDetailViewModal from "./modal/TaskDetailViewModal";
+import React from 'react';
+import { CheckCircle2 } from 'lucide-react';
+import { Task as TaskModel, TaskList as TaskListModel } from '../../interfaces/tasks';
+import Task from './Task';
+import { EmptyState } from '../ui/EmptyState';
 
-import Stack from "@mui/material/Stack";
-
-interface Props {
-	tasks: Task[];
-	deleteTask: (id: string) => void;
-	toogleTask: (id: string, completed: boolean) => void;
-	updateLabels: (id: string, labels: string[]) => void;
-	updatePriority: (id: string, newPriority: number) => void;
-	updateDueDate: (id: string, dueDate: String) => void;
+interface TaskListProps {
+    tasks: TaskModel[];
+    lists: TaskListModel[];
+    onToggleComplete: (task: TaskModel) => void;
+    onSelectTask: (task: TaskModel) => void;
+    onDeleteTask: (taskId: string) => void;
 }
 
-const TaskList = ({
-	tasks,
-	deleteTask,
-	toogleTask,
-	updateLabels,
-	updatePriority,
-	updateDueDate,
-}: Props) => {
-	const [taskModalOpen, setTaskModalOpen] = useState(false);
-	const [selectedTask, setSelectedTask] = useState<Task>();
+/**
+ * Listado de tareas con asociación a su lista y estado vacío.
+ */
+const TaskList: React.FC<TaskListProps> = ({
+    tasks,
+    lists,
+    onToggleComplete,
+    onSelectTask,
+    onDeleteTask,
+}) => {
+    if (tasks.length === 0) {
+        return (
+            <EmptyState
+                icon={<CheckCircle2 className="h-10 w-10" />}
+                title="No hay tareas en esta vista"
+                description="Crea una tarea rápida arriba o abre el formulario completo para agregar detalles."
+            />
+        );
+    }
 
-	const handleCloseModal = () => {
-		setTaskModalOpen(false);
-	};
+    const listMap = new Map(lists.map((item) => [item._id, item]));
 
-	const handleSelectTask = (selectedTask: Task) => {
-		setSelectedTask(selectedTask);
-		setTaskModalOpen(true);
-	};
-
-	return (
-		<>
-			<Stack spacing={2} sx={{ width: "100%" }}>
-				{tasks.map((task: Task, index) => {
-					return (
-						<TaskComponent
-							task={task}
-							index={index}
-							deleteTask={deleteTask}
-							toogleTask={toogleTask}
-							handleSelectTask={handleSelectTask}
-							key={task._id}
-							updatePriority={updatePriority}
-							updateDueDate={updateDueDate}
-						/>
-					);
-				})}
-			</Stack>
-			{selectedTask && (
-				<TaskDetailViewModal
-					handleClose={handleCloseModal}
-					taskModalOpen={taskModalOpen}
-					selectedTaskProp={selectedTask}
-					updateLabels={updateLabels}
-					updatePriority={updatePriority}
-					toogleTask={toogleTask}
-					updateDueDate={updateDueDate}
-				/>
-			)}
-		</>
-	);
+    return (
+        <div className="space-y-2.5">
+            {tasks.map((task) => (
+                <Task
+                    key={task._id}
+                    task={task}
+                    list={task.list ? listMap.get(task.list) : undefined}
+                    onToggleComplete={onToggleComplete}
+                    onSelect={onSelectTask}
+                    onDelete={onDeleteTask}
+                />
+            ))}
+        </div>
+    );
 };
 
 export default TaskList;

@@ -1,37 +1,33 @@
-import { TaskList } from "../interfaces";
-import { properties } from "../properties";
+import { apiClient } from './apiClient';
+import { TaskList } from '../interfaces/tasks';
 
-const getHeaders = () => {
-	const headers = new Headers();
-	headers.append("Content-Type", "application/json");
-	return headers;
-};
+export interface CreateListPayload {
+    name: string;
+    icon?: string;
+    color?: string;
+}
 
-export const fetchUserLists = async () => {
-    const headers = getHeaders();
-    const url = `${properties.api_url}/lists`;
-    const response = await fetch(
-        url,
-        { headers, credentials: "include" }
-    );
-    return response.json();
-};
+export interface UpdateListPayload {
+    name?: string;
+    icon?: string;
+    color?: string;
+    order?: number;
+}
 
-export const createTaskList = async (taskList: TaskList) => {
-    const headers = getHeaders();
-    return fetch(`${properties.api_url}/lists`, {
-        method: "POST",
-        headers,
-        credentials: "include",
-        body: JSON.stringify(taskList),
-    }).then((res) => res.json());
-};
-
-export const deleteTaskList = async (id: string) => {
-    const headers = getHeaders();
-    return fetch(`${properties.api_url}/lists/${id}`, {
-        method: "DELETE",
-        headers,
-        credentials: "include",
-    });
+export const taskListsService = {
+    getAll: async (): Promise<TaskList[]> => {
+        const { data } = await apiClient.get<TaskList[]>('/lists');
+        return data;
+    },
+    create: async (payload: CreateListPayload): Promise<TaskList> => {
+        const { data } = await apiClient.post<TaskList>('/lists', payload);
+        return data;
+    },
+    update: async (id: string, payload: UpdateListPayload): Promise<TaskList> => {
+        const { data } = await apiClient.patch<TaskList>(`/lists/${id}`, payload);
+        return data;
+    },
+    remove: async (id: string): Promise<void> => {
+        await apiClient.delete(`/lists/${id}`);
+    },
 };
