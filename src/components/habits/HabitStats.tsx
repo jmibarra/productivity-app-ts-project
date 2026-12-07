@@ -1,72 +1,72 @@
-import React from "react";
-import {
-	Box,
-	Card,
-	CardContent,
-	Grid,
-	Typography,
-	Paper,
-} from "@mui/material";
-import { Habit } from "../../interfaces";
-import HabitMonthRecords from "./records/HabitMonthRecors";
+import React from 'react';
+import { format, subDays } from 'date-fns';
+import { HabitRecord } from '../../interfaces/habits';
 
-interface habitStatsProps {
-	selectedHabit: Habit | undefined;
+interface HabitStatsProps {
+    records: HabitRecord[];
+    windowDays?: number;
 }
 
-const StatCard = ({ title, value }: { title: string; value: string }) => (
-	<Card sx={{ borderRadius: "16px", height: "100%", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}>
-		<CardContent>
-			<Typography variant="caption" color="text.secondary" fontWeight="bold" textTransform="uppercase">
-				{title}
-			</Typography>
-			<Typography variant="h4" fontWeight="bold" color="primary.main" mt={1}>
-				{value}
-			</Typography>
-		</CardContent>
-	</Card>
-);
+/**
+ * Calcula la racha actual y el porcentaje de cumplimiento en base a los registros reales.
+ */
+export const calculateHabitMetrics = (records: HabitRecord[], windowDays = 7) => {
+    const completedDates = new Set(
+        records.filter((record) => record.progress.completed).map((record) => record.date)
+    );
 
-const HabitStats = ({ selectedHabit }: habitStatsProps) => {
-	if (!selectedHabit) {
-		return (
-			<Box display="flex" justifyContent="center" alignItems="center" height="100%">
-				<Typography variant="h6" color="text.secondary">
-					Selecciona un hábito para ver sus estadísticas
-				</Typography>
-			</Box>
-		);
-	}
+    let streak = 0;
+    const today = new Date();
+    for (let offset = 0; offset < 365; offset++) {
+        const key = format(subDays(today, offset), 'yyyy-MM-dd');
+        if (completedDates.has(key)) {
+            streak += 1;
+        } else if (offset === 0) {
+            // Si hoy aún no se marca, permite continuar contando desde ayer
+            continue;
+        } else {
+            break;
+        }
+    }
 
-	return (
-		<Box>
-			<Grid container spacing={2} mb={4}>
-				<Grid size={{ xs: 6, md: 3 }}>
-					<StatCard title="Registro mensual" value="30" />
-				</Grid>
-				<Grid size={{ xs: 6, md: 3 }}>
-					<StatCard title="Total registros" value="150" />
-				</Grid>
-				<Grid size={{ xs: 6, md: 3 }}>
-					<StatCard title="Tasa mensual" value="90%" />
-				</Grid>
-				<Grid size={{ xs: 6, md: 3 }}>
-					<StatCard title="Mejor racha" value={`${selectedHabit.streak} días`} />
-				</Grid>
-			</Grid>
+    let completedInWindow = 0;
+    for (let offset = 0; offset < windowDays; offset++) {
+        const key = format(subDays(today, offset), 'yyyy-MM-dd');
+        if (completedDates.has(key)) {
+            completedInWindow += 1;
+        }
+    }
 
-			<Paper sx={{ p: 3, borderRadius: "16px", boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }}>
-				<Typography variant="h6" fontWeight="bold" mb={3}>
-					Vista Mensual: {selectedHabit.name}
-				</Typography>
-				<Box>
-					{selectedHabit._id && (
-						<HabitMonthRecords habitId={selectedHabit._id} />
-					)}
-				</Box>
-			</Paper>
-		</Box>
-	);
+    const rate = windowDays > 0 ? Math.round((completedInWindow / windowDays) * 100) : 0;
+
+    return {
+        streak,
+        completedInWindow,
+        rate,
+    };
+};
+
+const HabitStats: React.FC<HabitStatsProps> = ({ records, windowDays = 7 }) => {
+    const { streak, completedInWindow, rate } = calculateHabitMetrics(records, windowDays);
+
+    return (
+        <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <p className="text-xs text-[var(--text-muted)]">Racha actual</p>
+                <p className="mt-1 text-lg font-bold text-[var(--text-primary)]">{streak} días</p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <p className="text-xs text-[var(--text-muted)]">Últimos {windowDays} días</p>
+                <p className="mt-1 text-lg font-bold text-[var(--text-primary)]">
+                    {completedInWindow} / {windowDays}
+                </p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <p className="text-xs text-[var(--text-muted)]">Cumplimiento</p>
+                <p className="mt-1 text-lg font-bold text-[var(--status-success)]">{rate}%</p>
+            </div>
+        </div>
+    );
 };
 
 export default HabitStats;

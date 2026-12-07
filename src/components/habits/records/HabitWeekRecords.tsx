@@ -1,161 +1,90 @@
-import { useCallback, useEffect, useState } from "react";
-import CheckIcon from "@mui/icons-material/Check";
-import {
-	createHabitRecord,
-	getHabitRecordsByPeriod,
-	updateHabitRecord,
-} from "../../../services/habitsServices";
-import { CircularProgress } from "@mui/material";
-import { HabitRecord } from "../../../interfaces";
+import React from 'react';
+import { addDays, format, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { HabitRecord } from '../../../interfaces/habits';
 
-interface Props {
-	habitId: string;
+interface HabitWeekRecordsProps {
+    startDate: string;
+    records: HabitRecord[];
+    onShiftWeek: (deltaDays: number) => void;
+    onToggleDate: (date: string, existing?: HabitRecord) => void;
 }
 
-const HabitWeekRecords = ({ habitId }: Props) => {
-	const [habitRecords, setHabitRecords] = useState<HabitRecord[]>([]);
-	const [loading, setLoading] = useState(false);
+/**
+ * Grilla semanal de 7 días para registrar cumplimiento diario (YYYY-MM-DD).
+ */
+const HabitWeekRecords: React.FC<HabitWeekRecordsProps> = ({
+    startDate,
+    records,
+    onShiftWeek,
+    onToggleDate,
+}) => {
+    const start = parseISO(startDate);
+    const days = Array.from({ length: 7 }, (_, index) => {
+        const current = addDays(start, index);
+        return {
+            dateKey: format(current, 'yyyy-MM-dd'),
+            dayLabel: format(current, 'EEE', { locale: es }),
+            dayNumber: format(current, 'd'),
+        };
+    });
 
-	/** Obtener registros de hábitos */
-	const fetchHabitRecordsForWeek = useCallback(async () => {
-		setLoading(true);
-		try {
-			/** Obtener los últimos 7 días con valores predeterminados */
-			const getLast7Days = () => {
-				return Array.from({ length: 7 }).map((_, index) => {
-					//timezone en UTC
-					const date = new Date();
-					date.setDate(date.getDate() - (6 - index)); // Hace 6 días hasta hoy
-					const formattedDate = date.toISOString().split("T")[0]; // YYYY-MM-DD
-					return {
-						_id: "",
-						habit_id: habitId,
-						date: formattedDate,
-						progress: { completed: false, amount: 0 },
-					};
-				});
-			};
+    const recordByDate = new Map(records.map((record) => [record.date, record]));
 
-			const today = new Date();
-			const startDate = new Date();
-			startDate.setDate(today.getDate() - 6); // Hace 6 días hasta hoy
-			startDate.setHours(0, 0, 0, 0);
+    return (
+        <div className="space-y-3">
+            <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                    Ventana de 7 días ({days[0].dateKey} — {days[6].dateKey})
+                </span>
+                <div className="flex gap-1">
+                    <button
+                        type="button"
+                        aria-label="Semana anterior"
+                        onClick={() => onShiftWeek(-7)}
+                        className="rounded border border-[var(--border-default)] p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                    >
+                        <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                        type="button"
+                        aria-label="Semana siguiente"
+                        onClick={() => onShiftWeek(7)}
+                        className="rounded border border-[var(--border-default)] p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                    >
+                        <ChevronRight className="h-4 w-4" />
+                    </button>
+                </div>
+            </div>
 
-			const endDate = new Date();
-			endDate.setHours(23, 59, 59, 999);
-
-			const initialHabitRecords = getLast7Days();
-
-			const responseJson = await getHabitRecordsByPeriod(
-				habitId,
-				startDate.toISOString(),
-				endDate.toISOString()
-			);
-			// Crear un mapa fecha -> estado de completado
-			const recordsMap: { [date: string]: HabitRecord } = {};
-			responseJson.forEach((record: HabitRecord) => {
-				const recordDate = new Date(record.date)
-					.toISOString()
-					.split("T")[0];
-				recordsMap[recordDate] = record;
-			});
-
-			const updatedHabitRecords = initialHabitRecords.map((record) => {
-				const recordDate = record.date;
-				return {
-					...record,
-					_id: recordsMap[recordDate]
-						? recordsMap[recordDate]._id
-						: "",
-					progress: recordsMap[recordDate]
-						? recordsMap[recordDate].progress
-						: record.progress,
-				};
-			});
-			setHabitRecords(updatedHabitRecords);
-			console.log(updatedHabitRecords);
-		} catch (error) {
-			console.error("Error fetching habits", error);
-		} finally {
-			setLoading(false);
-		}
-	}, [habitId]);
-
-	const handleRecordClick = async (record: HabitRecord) => {
-		try {
-			// Crear una copia del registro con el progreso actualizado
-			const updatedRecordData = {
-				...record,
-				progress: {
-					...record.progress,
-					completed: !record.progress.completed,
-				},
-			};
-
-			// Actualiza el estado de inmediato para una mejor UX
-			setHabitRecords((prevRecords) =>
-				prevRecords.map((prevRecord) =>
-					prevRecord.date === updatedRecordData.date
-						? updatedRecordData
-						: prevRecord
-				)
-			);
-
-			// Decide si crear o actualizar en la API
-			const updatedRecord = record._id
-				? await updateHabitRecord(updatedRecordData)
-				: await createHabitRecord(updatedRecordData);
-
-			// Sincroniza el estado con la respuesta del backend (por si hay cambios en la API)
-			setHabitRecords((prevRecords) =>
-				prevRecords.map((prevRecord) =>
-					prevRecord.date === updatedRecord.date
-						? updatedRecord
-						: prevRecord
-				)
-			);
-		} catch (error) {
-			console.error("Error updating habit record:", error);
-		}
-	};
-
-	useEffect(() => {
-		fetchHabitRecordsForWeek();
-	}, [fetchHabitRecordsForWeek]);
-
-	return (
-		<>
-			{loading && <CircularProgress size={20} />}
-			{!loading &&
-				habitRecords.map((HabitRecord) => {
-					const dateParts = HabitRecord.date.split("-"); // Divide "YYYY-MM-DD"
-					const day = new Date(
-						Date.UTC(
-							parseInt(dateParts[0]), // Año
-							parseInt(dateParts[1]) - 1, // Mes (0-indexado)
-							parseInt(dateParts[2]) // Día
-						)
-					).getUTCDate();
-					return (
-						<div
-							key={HabitRecord._id + HabitRecord.date}
-							className={
-								HabitRecord.progress.completed
-									? "checked"
-									: "unchecked"
-							}
-							onClick={() => handleRecordClick(HabitRecord)}
-						>
-							{HabitRecord.progress.completed ? (
-								<CheckIcon fontSize="small" />
-							) : (
-								day
-							)}
-						</div>
-					);
-				})}
-		</>
-	);
+            <div className="grid grid-cols-7 gap-2">
+                {days.map((day) => {
+                    const existing = recordByDate.get(day.dateKey);
+                    const isCompleted = Boolean(existing?.progress.completed);
+                    return (
+                        <button
+                            key={day.dateKey}
+                            type="button"
+                            onClick={() => onToggleDate(day.dateKey, existing)}
+                            aria-label={`Registrar ${day.dateKey}`}
+                            className={`flex flex-col items-center justify-center rounded-[var(--radius-md)] border py-2.5 transition-colors cursor-pointer ${
+                                isCompleted
+                                    ? 'border-[var(--status-success)] bg-green-50 text-[var(--status-success)]'
+                                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                            }`}
+                        >
+                            <span className="text-[11px] uppercase">{day.dayLabel}</span>
+                            <span className="mt-0.5 text-sm font-semibold">{day.dayNumber}</span>
+                            <span className="mt-1 flex h-4 w-4 items-center justify-center">
+                                {isCompleted && <Check className="h-3.5 w-3.5" />}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
 };
 
 export default HabitWeekRecords;

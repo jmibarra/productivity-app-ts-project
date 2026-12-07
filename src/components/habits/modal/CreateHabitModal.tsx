@@ -1,201 +1,164 @@
-import React from "react";
-import {
-	Dialog,
-	DialogTitle,
-	DialogContent,
-	DialogActions,
-	Button,
-	TextField,
-	Box,
-	Typography,
-	IconButton,
-	Grid,
-	MenuItem,
-} from "@mui/material";
-import { useFormik } from "formik";
-import * as Yup from "yup";
-import CloseIcon from "@mui/icons-material/Close";
-import FitnessCenterIcon from "@mui/icons-material/FitnessCenter";
-import BookIcon from "@mui/icons-material/Book";
-import WaterDropIcon from "@mui/icons-material/WaterDrop";
-import RestaurantIcon from "@mui/icons-material/Restaurant";
-import SelfImprovementIcon from "@mui/icons-material/SelfImprovement";
-import WorkIcon from "@mui/icons-material/Work";
-import CodeIcon from "@mui/icons-material/Code";
-import LanguageIcon from "@mui/icons-material/Language";
-import { Habit } from "../../../interfaces";
-import shortid from "shortid";
+import React, { useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Habit } from '../../../interfaces/habits';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../ui/Dialog';
+import { Input } from '../../ui/Input';
+import { Button } from '../../ui/Button';
 
-interface Props {
-	open: boolean;
-	handleClose: () => void;
-	addHabit: (habit: Habit) => void;
-}
-
-const validationSchema = Yup.object({
-	name: Yup.string().required("El nombre es obligatorio"),
-	description: Yup.string(),
-	icon: Yup.string().required("Debes seleccionar un ícono"),
-	frequencyType: Yup.string().required("Selecciona una frecuencia"),
-	goalTarget: Yup.number().min(1, "El objetivo debe ser al menos 1").required("Define un objetivo"),
+const habitFormSchema = z.object({
+    name: z.string().trim().min(1, 'El nombre es obligatorio').max(120),
+    description: z.string().max(1000).optional(),
+    icon: z.string().trim().min(1, 'Selecciona un ícono'),
+    goalType: z.enum(['daily', 'quantity']),
+    goalTarget: z.coerce.number().positive('Debe ser mayor a 0'),
+    frequencyType: z.enum(['daily', 'weekly', 'interval']),
 });
 
-const icons = [
-	{ name: "fitness", icon: <FitnessCenterIcon /> },
-	{ name: "book", icon: <BookIcon /> },
-	{ name: "water", icon: <WaterDropIcon /> },
-	{ name: "food", icon: <RestaurantIcon /> },
-	{ name: "meditation", icon: <SelfImprovementIcon /> },
-	{ name: "work", icon: <WorkIcon /> },
-	{ name: "code", icon: <CodeIcon /> },
-	{ name: "language", icon: <LanguageIcon /> },
-];
+export type HabitFormValues = z.infer<typeof habitFormSchema>;
 
-const CreateHabitModal = ({ open, handleClose, addHabit }: Props) => {
-	const formik = useFormik({
-		initialValues: {
-			name: "",
-			description: "",
-			icon: "fitness",
-			frequencyType: "daily",
-			goalTarget: 1,
-		},
-		validationSchema: validationSchema,
-		onSubmit: (values) => {
-			const newHabit: Habit = {
-				_id: shortid.generate(),
-				user_id: "user_1", // Placeholder user ID
-				name: values.name,
-				description: values.description,
-				icon: values.icon,
-				goal: {
-					type: "quantity",
-					target: values.goalTarget,
-				},
-				frequency: {
-					type: values.frequencyType as "daily" | "weekly" | "interval",
-					details: {
-						weekly_target: values.frequencyType === "weekly" ? values.goalTarget : undefined,
-					},
-				},
-				streak: 0,
-				created_at: new Date(),
-			};
-			addHabit(newHabit);
-			handleClose();
-			formik.resetForm();
-		},
-	});
+const HABIT_ICONS = ['check', 'water', 'book', 'run', 'moon', 'heart'] as const;
 
-	return (
-		<Dialog 
-			open={open} 
-			onClose={handleClose} 
-			fullWidth 
-			maxWidth="sm"
-			PaperProps={{
-				sx: { borderRadius: "16px", p: 1 },
-			}}
-		>
-			<DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-				<Typography variant="h6" fontWeight="bold">Crear Nuevo Hábito</Typography>
-				<IconButton onClick={handleClose} size="small">
-					<CloseIcon />
-				</IconButton>
-			</DialogTitle>
-			<form onSubmit={formik.handleSubmit}>
-				<DialogContent>
-					<Box display="flex" flexDirection="column" gap={3}>
-						<TextField
-							fullWidth
-							label="Nombre del hábito"
-							name="name"
-							value={formik.values.name}
-							onChange={formik.handleChange}
-							error={formik.touched.name && Boolean(formik.errors.name)}
-							helperText={formik.touched.name && formik.errors.name}
-							InputProps={{ sx: { borderRadius: "12px" } }}
-						/>
-						
-						<TextField
-							fullWidth
-							label="Descripción (Opcional)"
-							name="description"
-							multiline
-							rows={2}
-							value={formik.values.description}
-							onChange={formik.handleChange}
-							InputProps={{ sx: { borderRadius: "12px" } }}
-						/>
+interface CreateHabitModalProps {
+    open: boolean;
+    habit: Habit | null;
+    isSubmitting: boolean;
+    onClose: () => void;
+    onSubmit: (values: HabitFormValues) => Promise<void>;
+    onDelete?: () => Promise<void>;
+}
 
-						<Box>
-							<Typography variant="subtitle2" fontWeight="bold" gutterBottom>
-								Selecciona un ícono
-							</Typography>
-							<Grid container spacing={1}>
-								{icons.map((item) => (
-							<Grid size={{ xs: "auto" }} key={item.name}>
-										<IconButton
-											onClick={() => formik.setFieldValue("icon", item.name)}
-											sx={{
-												border: formik.values.icon === item.name ? "2px solid #1976d2" : "1px solid transparent",
-												backgroundColor: formik.values.icon === item.name ? "rgba(25, 118, 210, 0.1)" : "transparent",
-												borderRadius: "12px",
-											}}
-										>
-											{item.icon}
-										</IconButton>
-									</Grid>
-								))}
-							</Grid>
-						</Box>
+/**
+ * Modal de creación y edición de hábitos.
+ */
+const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
+    open,
+    habit,
+    isSubmitting,
+    onClose,
+    onSubmit,
+    onDelete,
+}) => {
+    const {
+        register,
+        handleSubmit,
+        reset,
+        formState: { errors },
+    } = useForm<HabitFormValues>({
+        resolver: zodResolver(habitFormSchema),
+        defaultValues: {
+            name: habit?.name ?? '',
+            description: habit?.description ?? '',
+            icon: habit?.icon ?? 'check',
+            goalType: habit?.goal.type ?? 'daily',
+            goalTarget: habit?.goal.target ?? 1,
+            frequencyType: habit?.frequency.type ?? 'daily',
+        },
+    });
 
-						<Grid container spacing={2}>
-							<Grid size={{ xs: 6 }}>
-								<TextField
-									select
-									fullWidth
-									label="Frecuencia"
-									name="frequencyType"
-									value={formik.values.frequencyType}
-									onChange={formik.handleChange}
-									InputProps={{ sx: { borderRadius: "12px" } }}
-								>
-									<MenuItem value="daily">Diario</MenuItem>
-									<MenuItem value="weekly">Semanal</MenuItem>
-								</TextField>
-							</Grid>
-							<Grid size={{ xs: 6 }}>
-								<TextField
-									fullWidth
-									type="number"
-									label="Meta (veces)"
-									name="goalTarget"
-									value={formik.values.goalTarget}
-									onChange={formik.handleChange}
-									InputProps={{ sx: { borderRadius: "12px" } }}
-								/>
-							</Grid>
-						</Grid>
-					</Box>
-				</DialogContent>
-				<DialogActions sx={{ pb: 2, px: 3 }}>
-					<Button onClick={handleClose} color="inherit" sx={{ borderRadius: "8px" }}>
-						Cancelar
-					</Button>
-					<Button 
-						type="submit" 
-						variant="contained" 
-						color="primary" 
-						disableElevation
-						sx={{ borderRadius: "8px", fontWeight: "bold" }}
-					>
-						Crear Hábito
-					</Button>
-				</DialogActions>
-			</form>
-		</Dialog>
-	);
+    useEffect(() => {
+        if (open) {
+            reset({
+                name: habit?.name ?? '',
+                description: habit?.description ?? '',
+                icon: habit?.icon ?? 'check',
+                goalType: habit?.goal.type ?? 'daily',
+                goalTarget: habit?.goal.target ?? 1,
+                frequencyType: habit?.frequency.type ?? 'daily',
+            });
+        }
+    }, [open, habit, reset]);
+
+    return (
+        <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+            <DialogContent>
+                <DialogTitle>{habit ? 'Editar hábito' : 'Nuevo hábito'}</DialogTitle>
+                <DialogDescription className="mt-1">
+                    Define la meta y frecuencia del hábito que quieres seguir.
+                </DialogDescription>
+
+                <form onSubmit={handleSubmit(onSubmit)} className="mt-4 space-y-4">
+                    <Input label="Nombre" placeholder="Meditar 10 minutos" error={errors.name?.message} {...register('name')} />
+                    <Input label="Descripción" placeholder="Opcional..." {...register('description')} />
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div className="flex flex-col gap-1.5">
+                            <label htmlFor="habit-icon" className="text-xs font-medium text-[var(--text-secondary)]">
+                                Ícono
+                            </label>
+                            <select
+                                id="habit-icon"
+                                className="h-10 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm"
+                                {...register('icon')}
+                            >
+                                {HABIT_ICONS.map((iconName) => (
+                                    <option key={iconName} value={iconName}>
+                                        {iconName}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                            <label htmlFor="habit-goal-type" className="text-xs font-medium text-[var(--text-secondary)]">
+                                Meta
+                            </label>
+                            <select
+                                id="habit-goal-type"
+                                className="h-10 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm"
+                                {...register('goalType')}
+                            >
+                                <option value="daily">Diaria</option>
+                                <option value="quantity">Cantidad</option>
+                            </select>
+                        </div>
+
+                        <Input
+                            label="Objetivo"
+                            type="number"
+                            min={1}
+                            error={errors.goalTarget?.message}
+                            {...register('goalTarget')}
+                        />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                        <label htmlFor="habit-frequency" className="text-xs font-medium text-[var(--text-secondary)]">
+                            Frecuencia
+                        </label>
+                        <select
+                            id="habit-frequency"
+                            className="h-10 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm"
+                            {...register('frequencyType')}
+                        >
+                            <option value="daily">Todos los días</option>
+                            <option value="weekly">Semanal</option>
+                            <option value="interval">Por intervalo</option>
+                        </select>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2">
+                        {habit && onDelete ? (
+                            <Button type="button" variant="danger" size="sm" onClick={onDelete}>
+                                Eliminar
+                            </Button>
+                        ) : (
+                            <div />
+                        )}
+                        <div className="flex gap-2">
+                            <Button type="button" variant="outline" onClick={onClose}>
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={isSubmitting}>
+                                {isSubmitting ? 'Guardando...' : 'Guardar hábito'}
+                            </Button>
+                        </div>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
 };
 
 export default CreateHabitModal;

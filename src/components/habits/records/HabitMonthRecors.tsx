@@ -1,190 +1,50 @@
-import { useCallback, useEffect, useState } from "react";
-import CheckIcon from "@mui/icons-material/Check";
-import { CircularProgress } from "@mui/material";
-import {
-	getHabitRecordsByPeriod,
-	createHabitRecord,
-	updateHabitRecord,
-} from "../../../services/habitsServices";
-import { HabitRecord } from "../../../interfaces";
-import {
-	CalendarContainer,
-	Day,
-	DaysGrid,
-	Weekdays,
-} from "./styles/HabitMonthRecordsStyles";
+import React from 'react';
+import { eachDayOfInterval, endOfMonth, format, startOfMonth } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { HabitRecord } from '../../../interfaces/habits';
 
-interface Props {
-	habitId: string;
+interface HabitMonthRecorsProps {
+    records: HabitRecord[];
+    onToggleDate: (date: string, existing?: HabitRecord) => void;
 }
 
-const HabitMonthRecords = ({ habitId }: Props) => {
-	const [habitRecords, setHabitRecords] = useState<HabitRecord[]>([]);
-	const [loading, setLoading] = useState(false);
+/**
+ * Vista mensual de cumplimiento del hábito actual.
+ */
+const HabitMonthRecors: React.FC<HabitMonthRecorsProps> = ({ records, onToggleDate }) => {
+    const now = new Date();
+    const days = eachDayOfInterval({ start: startOfMonth(now), end: endOfMonth(now) });
+    const recordByDate = new Map(records.map((record) => [record.date, record]));
 
-	const getDaysInMonth = (year: number, month: number) => {
-		return new Date(year, month + 1, 0).getDate();
-	};
-
-	const getFirstDayOfMonth = (year: number, month: number) => {
-		return new Date(year, month, 1).getDay();
-	};
-
-	const fetchHabitRecordsForMonth = useCallback(async () => {
-		setLoading(true);
-		try {
-			const getCurrentMonthDays = () => {
-				const today = new Date();
-				const year = today.getFullYear();
-				const month = today.getMonth();
-				const daysInMonth = getDaysInMonth(year, month);
-				
-				return Array.from({ length: daysInMonth }).map((_, index) => {
-					const date = new Date(year, month, index + 1);
-					const formattedDate = date.toISOString().split("T")[0];
-					return {
-						_id: "",
-						habit_id: habitId,
-						date: formattedDate,
-						progress: { completed: false, amount: 0 },
-					};
-				});
-			};
-
-			const today = new Date();
-			const year = today.getFullYear();
-			const month = today.getMonth();
-			const startDate = new Date(year, month, 1);
-			const endDate = new Date(year, month + 1, 0);
-
-			const initialHabitRecords = getCurrentMonthDays();
-			const responseJson = await getHabitRecordsByPeriod(
-				habitId,
-				startDate.toISOString(),
-				endDate.toISOString()
-			);
-
-			const recordsMap: { [date: string]: HabitRecord } = {};
-			responseJson.forEach((record: HabitRecord) => {
-				const recordDate = new Date(record.date)
-					.toISOString()
-					.split("T")[0];
-				recordsMap[recordDate] = record;
-			});
-
-			const updatedHabitRecords = initialHabitRecords.map((record) => ({
-				...record,
-				_id: recordsMap[record.date] ? recordsMap[record.date]._id : "",
-				progress: recordsMap[record.date]
-					? recordsMap[record.date].progress
-					: record.progress,
-			}));
-
-			setHabitRecords(updatedHabitRecords);
-		} catch (error) {
-			console.error("Error fetching habits", error);
-		} finally {
-			setLoading(false);
-		}
-	}, [habitId]);
-
-	useEffect(() => {
-		fetchHabitRecordsForMonth();
-	}, [fetchHabitRecordsForMonth]);
-
-	const toggleHabitCompletion = async (record: HabitRecord) => {
-		const newCompleted = !record.progress.completed;
-		const updatedRecord = {
-			...record,
-			progress: { ...record.progress, completed: newCompleted, amount: newCompleted ? 1 : 0 },
-		};
-
-		// Optimistic update
-		setHabitRecords((prevRecords) =>
-			prevRecords.map((r) => (r.date === record.date ? updatedRecord : r))
-		);
-
-		try {
-			if (record._id) {
-				await updateHabitRecord(updatedRecord);
-			} else {
-				const createdRecord = await createHabitRecord(updatedRecord);
-				// Update with the real ID from server
-				setHabitRecords((prevRecords) =>
-					prevRecords.map((r) => (r.date === record.date ? { ...updatedRecord, _id: createdRecord._id } : r))
-				);
-			}
-		} catch (error) {
-			console.error("Error updating habit record", error);
-			// Revert on error
-			setHabitRecords((prevRecords) =>
-				prevRecords.map((r) => (r.date === record.date ? record : r))
-			);
-		}
-	};
-
-	const weekDays = ["L", "M", "Mi", "J", "V", "S", "D"];
-
-	return (
-		<CalendarContainer>
-			{loading && <CircularProgress size={20} />}
-			{!loading && (
-				<>
-					<Weekdays>
-						{weekDays.map((day) => (
-							<div key={day} className="weekday">
-								{day}
-							</div>
-						))}
-					</Weekdays>
-					<DaysGrid>
-						{habitRecords.map((HabitRecord, index) => {
-							const dateParts = HabitRecord.date.split("-"); // Divide "YYYY-MM-DD"
-							const day = new Date(
-								Date.UTC(
-									parseInt(dateParts[0]), // Año
-									parseInt(dateParts[1]) - 1, // Mes (0-indexado)
-									parseInt(dateParts[2]) // Día
-								)
-							).getUTCDate();
-							
-							const isFuture = new Date(HabitRecord.date) > new Date();
-
-							return (
-								<Day
-									key={HabitRecord._id + HabitRecord.date}
-									completed={HabitRecord.progress.completed}
-									className={
-										HabitRecord.progress.completed
-											? "day checked"
-											: "day unchecked"
-									}
-									onClick={() => !isFuture && toggleHabitCompletion(HabitRecord)}
-									style={{
-										gridColumnStart:
-											index === 0
-												? getFirstDayOfMonth(
-														new Date().getFullYear(),
-														new Date().getMonth()
-												  )
-												: undefined,
-										cursor: isFuture ? "default" : "pointer",
-										opacity: isFuture ? 0.5 : 1,
-									}}
-								>
-									{HabitRecord.progress.completed ? (
-										<CheckIcon fontSize="small" />
-									) : (
-										day
-									)}
-								</Day>
-							);
-						})}
-					</DaysGrid>
-				</>
-			)}
-		</CalendarContainer>
-	);
+    return (
+        <div className="space-y-2">
+            <p className="text-xs font-medium capitalize text-[var(--text-secondary)]">
+                {format(now, 'MMMM yyyy', { locale: es })}
+            </p>
+            <div className="grid grid-cols-7 gap-1.5 sm:grid-cols-10">
+                {days.map((day) => {
+                    const key = format(day, 'yyyy-MM-dd');
+                    const existing = recordByDate.get(key);
+                    const completed = Boolean(existing?.progress.completed);
+                    return (
+                        <button
+                            key={key}
+                            type="button"
+                            onClick={() => onToggleDate(key, existing)}
+                            title={key}
+                            className={`h-8 rounded-[var(--radius-sm)] border text-xs font-medium transition-colors cursor-pointer ${
+                                completed
+                                    ? 'border-[var(--status-success)] bg-[var(--status-success)] text-white'
+                                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                            }`}
+                        >
+                            {format(day, 'd')}
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
 };
 
-export default HabitMonthRecords;
+export default HabitMonthRecors;

@@ -1,82 +1,91 @@
-import React from "react";
-import {
-	Card,
-	CardActionArea,
-	CardContent,
-	Typography,
-	Box,
-	Stack,
-} from "@mui/material";
-import { Habit } from "../../interfaces";
-import FitnessCenterIcon from "@mui/icons-material/FitnessCenter";
-import BookIcon from "@mui/icons-material/Book";
-import WaterDropIcon from "@mui/icons-material/WaterDrop";
-import RestaurantIcon from "@mui/icons-material/Restaurant";
-import SelfImprovementIcon from "@mui/icons-material/SelfImprovement";
-import WorkIcon from "@mui/icons-material/Work";
-import CodeIcon from "@mui/icons-material/Code";
-import LanguageIcon from "@mui/icons-material/Language";
-import StarIcon from "@mui/icons-material/Star";
+import React from 'react';
+import { CalendarCheck2, Pencil, Trash2 } from 'lucide-react';
+import { Habit } from '../../interfaces/habits';
+import { Badge } from '../ui/Badge';
+import { EmptyState } from '../ui/EmptyState';
 
-interface props {
-	habits: Habit[];
-	setSelectedHabit: React.Dispatch<React.SetStateAction<Habit | undefined>>;
+interface HabitsListProps {
+    habits: Habit[];
+    selectedHabitId: string | null;
+    onSelectHabit: (habit: Habit) => void;
+    onEditHabit: (habit: Habit) => void;
+    onDeleteHabit: (habitId: string) => void;
 }
 
-const getIcon = (iconName: string | undefined) => {
-	switch (iconName) {
-		case "fitness": return <FitnessCenterIcon />;
-		case "book": return <BookIcon />;
-		case "water": return <WaterDropIcon />;
-		case "food": return <RestaurantIcon />;
-		case "meditation": return <SelfImprovementIcon />;
-		case "work": return <WorkIcon />;
-		case "code": return <CodeIcon />;
-		case "language": return <LanguageIcon />;
-		default: return <StarIcon />;
-	}
-};
+/**
+ * Listado de hábitos con selección activa y acciones de edición/eliminación.
+ */
+const HabitsList: React.FC<HabitsListProps> = ({
+    habits,
+    selectedHabitId,
+    onSelectHabit,
+    onEditHabit,
+    onDeleteHabit,
+}) => {
+    if (habits.length === 0) {
+        return (
+            <EmptyState
+                icon={<CalendarCheck2 className="h-10 w-10" />}
+                title="No tienes hábitos configurados"
+                description="Crea tu primer hábito para registrar tu progreso diario."
+            />
+        );
+    }
 
-const HabitsList = ({ habits, setSelectedHabit }: props) => {
-	return (
-		<Stack spacing={2}>
-			{habits.map((habit) => (
-				<Card 
-					key={habit._id} 
-					sx={{ 
-						borderRadius: "16px", 
-						boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
-						transition: "transform 0.2s",
-						"&:hover": { transform: "translateY(-2px)" }
-					}}
-				>
-					<CardActionArea onClick={() => setSelectedHabit(habit)}>
-						<CardContent sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-							<Box 
-								sx={{ 
-									p: 1.5, 
-									borderRadius: "12px", 
-									bgcolor: "primary.light", 
-									color: "primary.main",
-									display: "flex"
-								}}
-							>
-								{getIcon(habit.icon)}
-							</Box>
-							<Box>
-								<Typography variant="h6" fontWeight="bold">
-									{habit.name}
-								</Typography>
-								<Typography variant="body2" color="text.secondary">
-									{habit.streak} días racha
-								</Typography>
-							</Box>
-						</CardContent>
-					</CardActionArea>
-				</Card>
-			))}
-		</Stack>
-	);
+    return (
+        <div className="space-y-2.5">
+            {habits.map((habit) => {
+                const isSelected = habit._id === selectedHabitId;
+                return (
+                    <div
+                        key={habit._id}
+                        className={`flex items-center justify-between gap-3 rounded-[var(--radius-md)] border p-4 transition-colors ${
+                            isSelected
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                                : 'border-[var(--border-default)] bg-[var(--bg-surface)] hover:border-slate-300'
+                        }`}
+                    >
+                        <button
+                            type="button"
+                            onClick={() => onSelectHabit(habit)}
+                            className="flex min-w-0 flex-1 flex-col text-left cursor-pointer"
+                        >
+                            <div className="flex items-center gap-2">
+                                <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                                    {habit.name}
+                                </span>
+                                <Badge variant="default">{habit.frequency.type}</Badge>
+                            </div>
+                            {habit.description && (
+                                <span className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
+                                    {habit.description}
+                                </span>
+                            )}
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                            <button
+                                type="button"
+                                aria-label={`Editar hábito ${habit.name}`}
+                                onClick={() => onEditHabit(habit)}
+                                className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                            >
+                                <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                                type="button"
+                                aria-label={`Eliminar hábito ${habit.name}`}
+                                onClick={() => onDeleteHabit(habit._id)}
+                                className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-red-50 hover:text-[var(--status-danger)] cursor-pointer"
+                            >
+                                <Trash2 className="h-4 w-4" />
+                            </button>
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+    );
 };
 
 export default HabitsList;
