@@ -15,6 +15,7 @@ import HabitsList from './HabitsList';
 import HabitStats from './HabitStats';
 import HabitWeekRecords from './records/HabitWeekRecords';
 import HabitMonthRecors from './records/HabitMonthRecors';
+import HabitYearGrid, { getAnnualRangeStart } from './records/HabitYearGrid';
 import CreateHabitModal, { HabitFormValues } from './modal/CreateHabitModal';
 import { Button } from '../ui/Button';
 import { Skeleton } from '../ui/Skeleton';
@@ -44,8 +45,10 @@ const Habits: React.FC = () => {
     const monthStart = format(startOfMonth(new Date()), 'yyyy-MM-dd');
     const monthEnd = format(endOfMonth(new Date()), 'yyyy-MM-dd');
     const weekEnd = format(addDays(new Date(weekStart), 6), 'yyyy-MM-dd');
-    const rangeStart = weekStart < monthStart ? weekStart : monthStart;
-    const rangeEnd = weekEnd > monthEnd ? weekEnd : monthEnd;
+    const yearStart = getAnnualRangeStart();
+    const todayKey = format(new Date(), 'yyyy-MM-dd');
+    const rangeStart = [weekStart, monthStart, yearStart].sort()[0];
+    const rangeEnd = [weekEnd, monthEnd, todayKey].sort().slice(-1)[0];
 
     const recordsQuery = useHabitRecordsRange(activeHabit?._id ?? '', rangeStart, rangeEnd);
     const records = recordsQuery.data ?? [];
@@ -195,6 +198,7 @@ const Habits: React.FC = () => {
                                     <TabsList>
                                         <TabsTrigger value="week">Semana</TabsTrigger>
                                         <TabsTrigger value="month">Mes</TabsTrigger>
+                                        <TabsTrigger value="year">Año</TabsTrigger>
                                     </TabsList>
 
                                     <TabsContent value="week">
@@ -208,6 +212,14 @@ const Habits: React.FC = () => {
 
                                     <TabsContent value="month">
                                         <HabitMonthRecors records={records} onToggleDate={handleToggleDate} />
+                                    </TabsContent>
+
+                                    <TabsContent value="year">
+                                        <HabitYearGrid
+                                            records={records}
+                                            goalTarget={activeHabit.goal.target}
+                                            onToggleDate={handleToggleDate}
+                                        />
                                     </TabsContent>
                                 </Tabs>
                             </div>
