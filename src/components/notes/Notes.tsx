@@ -1,136 +1,122 @@
-import { useCallback, useEffect, useReducer, useState } from "react";
-import { notesReducer, initialState } from "../../reducers/notes";
-import { ReducerActionType } from "../../actions/notes";
+import React, { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { Note } from '../../interfaces/notes';
+import { NoteFormValues } from '../../schemas/notes.schema';
+import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from '../../hooks/useNotes';
+import NoteList from './NoteList';
+import CreateNoteModal from './modal/CreateNoteModal';
+import { Button } from '../ui/Button';
+import { Skeleton } from '../ui/Skeleton';
+import { useToast } from '../ui/Toast';
 
-import NoteList from "./NoteList";
-import CreateNoteModalComponent from "./modal/CreateNoteModal";
-import {
-	Content,
-	Footer,
-	ItemLoading,
-} from "./styles/NotesStyles";
-import { ListFooterBox } from "../tasks/styles/TasksStyles";
-import { Box, CircularProgress, Container, Pagination, Typography } from "@mui/material";
-import NotesIcon from "@mui/icons-material/Notes";
-import {
-	createNote,
-	deleteNoteById,
-	fetchNotes,
-	patchNote,
-} from "../../services/notesServices";
-import { Note } from "../../interfaces/notes";
+const Notes: React.FC = () => {
+    const { toast } = useToast();
+    const [modalOpen, setModalOpen] = useState(false);
+    const [editingNote, setEditingNote] = useState<Note | null>(null);
 
-const Notes = () => {
-	const [state, dispatch] = useReducer(notesReducer, initialState);
-	const [page, setPage] = useState(1);
-	const [totalPages, setTotalPages] = useState(0);
-	const [loading, setLoading] = useState(false);
+    const notesQuery = useNotes(1, 50);
+    const createNote = useCreateNote();
+    const updateNote = useUpdateNote();
+    const deleteNote = useDeleteNote();
 
-	const [createNoteOpen, setCreateNoteOpen] = useState(false);
+    const notes = notesQuery.data?.notes ?? [];
 
-	const handlePageChange = (
-		event: React.ChangeEvent<unknown>,
-		value: number
-	) => setPage(value);
+    const handleSaveNote = async (values: NoteFormValues) => {
+        try {
+            if (editingNote) {
+                await updateNote.mutateAsync({ id: editingNote._id, payload: values });
+                toast({ title: 'Nota actualizada', variant: 'success' });
+            } else {
+                await createNote.mutateAsync(values);
+                toast({ title: 'Nota creada', variant: 'success' });
+            }
+            setModalOpen(false);
+            setEditingNote(null);
+        } catch {
+            toast({ title: 'No se pudo guardar la nota', variant: 'error' });
+        }
+    };
 
-	const fetchAllNotes = useCallback(async (page: number, limit: number) => {
-		setLoading(true);
-		try {
-			const responseJson = await fetchNotes(page, limit);
-			dispatch({
-				type: ReducerActionType.GET_ALL_NOTES,
-				payload: responseJson.notes,
-			});
-			if (responseJson.count > 0) {
-				setTotalPages(Math.ceil(responseJson.count / limit));
-			}
-		} catch (error) {
-			console.error("Error fetching notes", error);
-		} finally {
-			setLoading(false);
-		}
-	}, []);
+    const handleToggleFavorite = async (note: Note) => {
+        try {
+            await updateNote.mutateAsync({
+                id: note._id,
+                payload: { favorite: !note.favorite },
+            });
+        } catch {
+            toast({ title: 'No se pudo actualizar favorita', variant: 'error' });
+        }
+    };
 
-	const deleteNote = async (id: string) => {
-		try {
-			await deleteNoteById(id);
-			dispatch({ type: ReducerActionType.DELETE_NOTES, payload: id });
-		} catch (error) {
-			console.error("Error deleting note", error);
-		}
-	};
+    const handleDeleteNote = async (noteId: string) => {
+        try {
+            await deleteNote.mutateAsync(noteId);
+            toast({ title: 'Nota eliminada', variant: 'success' });
+            setModalOpen(false);
+            setEditingNote(null);
+        } catch {
+            toast({ title: 'No se pudo eliminar la nota', variant: 'error' });
+        }
+    };
 
-	const addNote = async (note: Note) => {
-		try {
-			const createdNote = await createNote(note);
-			dispatch({
-				type: ReducerActionType.ADD_NOTE,
-				payload: createdNote,
-			});
-		} catch (error) {
-			console.error("Error creating note", error);
-		}
-	};
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold text-[var(--text-primary)]">Notas</h1>
+                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                        Captura ideas en Markdown compatibles con Web y Mobile.
+                    </p>
+                </div>
+                <Button
+                    onClick={() => {
+                        setEditingNote(null);
+                        setModalOpen(true);
+                    }}
+                >
+                    <Plus className="h-4 w-4" />
+                    <span>Nueva nota</span>
+                </Button>
+            </div>
 
-	const updateLabels = (id: string, labels: string[]) =>
-		patchNote(id, { labels });
+            {notesQuery.isLoading ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <Skeleton className="h-48 w-full" />
+                    <Skeleton className="h-48 w-full" />
+                    <Skeleton className="h-48 w-full" />
+                </div>
+            ) : notesQuery.isError ? (
+                <div
+                    role="alert"
+                    className="rounded-[var(--radius-md)] border border-red-200 bg-red-50 p-4 text-sm text-[var(--status-danger)]"
+                >
+                    No se pudieron cargar las notas. Intenta nuevamente.
+                </div>
+            ) : (
+                <NoteList
+                    notes={notes}
+                    onSelectNote={(note) => {
+                        setEditingNote(note);
+                        setModalOpen(true);
+                    }}
+                    onToggleFavorite={handleToggleFavorite}
+                    onDeleteNote={handleDeleteNote}
+                />
+            )}
 
-	const updateFavorite = (id: string, favorite: boolean) => {
-		dispatch({ type: ReducerActionType.FAVORITE, payload: id });
-		patchNote(id, { favorite: !favorite }).catch(() => {
-			dispatch({ type: ReducerActionType.FAVORITE, payload: id });
-		});
-	};
-
-	useEffect(() => {
-		fetchAllNotes(page, 9);
-	}, [fetchAllNotes, page]);
-
-	return (
-		<Container maxWidth="md" sx={{ py: 4, mt: 10 }}>
-			<Box
-				display="flex"
-				justifyContent="space-between"
-				alignItems="center"
-				mb={4}
-			>
-				<Typography variant="h4" fontWeight="bold" display="flex" alignItems="center" gap={1}>
-					<NotesIcon fontSize="large" color="primary" /> Notes
-				</Typography>
-			</Box>
-			<CreateNoteModalComponent 
-				addNote={addNote} 
-				open={createNoteOpen} 
-				onClose={() => setCreateNoteOpen(false)} 
-			/>
-			{loading ? (
-				<ItemLoading>
-					<CircularProgress />
-				</ItemLoading>
-			) : (
-				<Content>
-					<NoteList
-						notes={state.notes}
-						deleteNote={deleteNote}
-						updateLabels={updateLabels}
-						updateFavorite={updateFavorite}
-						onAddNote={() => setCreateNoteOpen(true)}
-					/>
-				</Content>
-			)}
-			<Footer>
-				<ListFooterBox>
-					<Pagination
-						count={totalPages}
-						page={page}
-						onChange={handlePageChange}
-						variant="outlined"
-						color="primary"
-					/>
-				</ListFooterBox>
-			</Footer>
-		</Container>
-	);
+            <CreateNoteModal
+                open={modalOpen}
+                note={editingNote}
+                isSubmitting={createNote.isPending || updateNote.isPending}
+                onClose={() => {
+                    setModalOpen(false);
+                    setEditingNote(null);
+                }}
+                onSubmit={handleSaveNote}
+                onDelete={editingNote ? () => handleDeleteNote(editingNote._id) : undefined}
+            />
+        </div>
+    );
 };
 
 export default Notes;

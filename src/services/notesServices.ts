@@ -1,53 +1,32 @@
-// /services/notesService.ts
-import { Note } from "../interfaces/notes";
-import { properties } from "../properties";
+import { apiClient } from './apiClient';
+import { Note, NotesResponse } from '../interfaces/notes';
 
-const getHeaders = () => {
-	const headers = new Headers();
-	headers.append("Content-Type", "application/json");
-	return headers;
-};
+export interface CreateNotePayload {
+    title: string;
+    content: string;
+    favorite?: boolean;
+    color: string;
+    labels?: string[];
+}
 
-export const fetchNotes = async (
-	page: number,
-	limit: number
-) => {
-	const headers = getHeaders();
-	const response = await fetch(
-		`${properties.api_url}/notes?page=${page}&limit=${limit}`,
-		{ headers, credentials: "include" }
-	);
-	return response.json();
-};
+export type UpdateNotePayload = Partial<CreateNotePayload>;
 
-export const deleteNoteById = async (id: string) => {
-	const headers = getHeaders();
-	return fetch(`${properties.api_url}/notes/${id}`, {
-		method: "DELETE",
-		headers,
-		credentials: "include",
-	});
-};
-
-export const createNote = async (note: Note) => {
-	const headers = getHeaders();
-	return fetch(`${properties.api_url}/notes`, {
-		method: "POST",
-		headers,
-		credentials: "include",
-		body: JSON.stringify(note),
-	}).then((res) => res.json());
-};
-
-export const patchNote = async (
-	id: string,
-	data: Record<string, unknown>
-) => {
-	const headers = getHeaders();
-	return fetch(`${properties.api_url}/notes/${id}`, {
-		method: "PATCH",
-		headers,
-		credentials: "include",
-		body: JSON.stringify(data),
-	});
+export const notesService = {
+    getAll: async (page = 1, limit = 50): Promise<NotesResponse> => {
+        const { data } = await apiClient.get<NotesResponse>('/notes', {
+            params: { page, limit },
+        });
+        return data;
+    },
+    create: async (payload: CreateNotePayload): Promise<Note> => {
+        const { data } = await apiClient.post<Note>('/notes', payload);
+        return data;
+    },
+    update: async (id: string, payload: UpdateNotePayload): Promise<Note> => {
+        const { data } = await apiClient.patch<Note>(`/notes/${id}`, payload);
+        return data;
+    },
+    remove: async (id: string): Promise<void> => {
+        await apiClient.delete(`/notes/${id}`);
+    },
 };

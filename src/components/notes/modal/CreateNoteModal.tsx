@@ -1,217 +1,210 @@
-import * as React from "react";
-import ReactQuill from "react-quill-new";
-import "react-quill-new/dist/quill.snow.css";
-import {
-	AppBar,
-	Button,
-	Dialog,
-	IconButton,
-	List,
-	ListItem,
-	TextField,
-	Toolbar,
-	Typography,
-	Box,
-	Slide,
-} from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
-import { useFormik } from "formik";
-import { initialValues, validationSchema } from "./shemas";
+import React, { useEffect, useRef } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import Markdown from 'react-markdown';
+import { Bold, Heading2, Italic, List } from 'lucide-react';
+import { NOTE_PALETTE_COLORS, Note, NoteColor } from '../../../interfaces/notes';
+import { NoteFormValues, noteSchema } from '../../../schemas/notes.schema';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../ui/Dialog';
+import { Input } from '../../ui/Input';
+import { Button } from '../../ui/Button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/Tabs';
 
-import { Note } from "../../../interfaces/notes";
-import LabelsComponent from "../../common/Labels/LabelsComponent";
-import ColorPickerComponent from "../../common/ColorPicker/ColorPickerComponent";
-
-import { TransitionProps } from "@mui/material/transitions";
-
-import shortid from "shortid";
-
-const Transition = React.forwardRef(function Transition(
-	props: TransitionProps & {
-		children: React.ReactElement<any, any>;
-	},
-	ref: React.Ref<unknown>
-) {
-	return <Slide direction="up" ref={ref} {...props} />;
-});
-
-interface Props {
-	addNote: (note: Note) => void;
-	open: boolean;
-	onClose: () => void;
+interface CreateNoteModalProps {
+    open: boolean;
+    note: Note | null;
+    isSubmitting: boolean;
+    onClose: () => void;
+    onSubmit: (values: NoteFormValues) => Promise<void>;
+    onDelete?: () => Promise<void>;
 }
 
-export default function CreateNoteModalComponent({ addNote, open, onClose }: Props) {
-	const [selectedColor, setSelectedColor] = React.useState("#ffee93");
-	const [labels, setLabels] = React.useState<string[]>([]);
-	const [content, setContent] = React.useState("");
+const isPaletteColor = (value?: string): value is NoteColor =>
+    Boolean(value && NOTE_PALETTE_COLORS.includes(value as NoteColor));
 
-	const handleContentChange = (value: string) => {
-		setContent(value);
-		formik.setFieldValue("content", value);
-	};
+/**
+ * Modal de creación y edición de notas con editor Markdown, barra de formato y vista previa.
+ */
+const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
+    open,
+    note,
+    isSubmitting,
+    onClose,
+    onSubmit,
+    onDelete,
+}) => {
+    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-	const handleClose = () => {
-		onClose();
-		formik.resetForm();
-		setSelectedColor("#ffee93");
-		setLabels([]);
-		setContent("");
-	};
+    const {
+        register,
+        handleSubmit,
+        reset,
+        watch,
+        setValue,
+        formState: { errors },
+    } = useForm<NoteFormValues>({
+        resolver: zodResolver(noteSchema),
+        defaultValues: {
+            title: note?.title ?? '',
+            content: note?.content ?? '',
+            favorite: note?.favorite ?? false,
+            color: isPaletteColor(note?.color) ? note.color : '#FEF9C3',
+        },
+    });
 
-	const formik = useFormik({
-		initialValues,
-		validationSchema,
-		onSubmit: (object: any) => {
-			createNote(object);
-		},
-	});
+    useEffect(() => {
+        if (open) {
+            reset({
+                title: note?.title ?? '',
+                content: note?.content ?? '',
+                favorite: note?.favorite ?? false,
+                color: isPaletteColor(note?.color) ? note.color : '#FEF9C3',
+            });
+        }
+    }, [open, note, reset]);
 
-	const createNote = (object: any) => {
-		let note: Note = {
-			...object,
-			_id: shortid.generate(),
-			createdAt: new Date(),
-			favorite: false,
-			color: selectedColor,
-			labels: labels,
-		};
-		addNote(note);
-		setLabels([]);
-		handleClose();
-	};
+    const currentContent = watch('content');
+    const selectedColor = watch('color');
 
-	const updateLabels = (id: string, labels: string[]): void => {
-		setLabels(labels);
-	};
+    const insertMarkdownSnippet = (prefix: string, suffix = '') => {
+        const el = textareaRef.current;
+        const current = currentContent ?? '';
+        if (!el) {
+            setValue('content', `${current}${prefix}${suffix}`);
+            return;
+        }
+        const start = el.selectionStart ?? current.length;
+        const end = el.selectionEnd ?? current.length;
+        const selected = current.slice(start, end);
+        const updated = `${current.slice(0, start)}${prefix}${selected}${suffix}${current.slice(end)}`;
+        setValue('content', updated, { shouldDirty: true });
+    };
 
-	return (
-		<div>
-			<Dialog
-				open={open}
-				onClose={handleClose}
-				TransitionComponent={Transition}
-				fullWidth
-			>
-				<form onSubmit={formik.handleSubmit}>
-					<AppBar
-						position="sticky"
-						sx={{ backgroundColor: "#6200ea" }}
-					>
-						<Toolbar>
-							<IconButton
-								edge="start"
-								color="inherit"
-								onClick={handleClose}
-								aria-label="close"
-							>
-								<CloseIcon />
-							</IconButton>
-							<Typography
-								sx={{ ml: 2, flex: 1 }}
-								variant="h6"
-								component="div"
-							>
-								Nueva nota
-							</Typography>
-							<Button
-								type="submit"
-								autoFocus
-								color="inherit"
-								disabled={!formik.isValid}
-							>
-								Crear
-							</Button>
-						</Toolbar>
-					</AppBar>
-					<Box sx={{ p: 3 }}>
-						<List sx={{ gap: 3 }}>
-							<ListItem
-								sx={{
-									flexDirection: "column",
-									alignItems: "flex-start",
-								}}
-							>
-								<Typography variant="subtitle1" sx={{ mb: 1 }}>
-									Título
-								</Typography>
-								<TextField
-									type="text"
-									fullWidth
-									variant="outlined"
-									name="title"
-									placeholder="Título"
-									onChange={formik.handleChange}
-									error={
-										formik.touched.title &&
-										Boolean(formik.errors.title)
-									}
-									helperText={
-										formik.touched.title &&
-										(formik.errors.title as string)
-									}
-								/>
-							</ListItem>
-							<ListItem
-								sx={{
-									flexDirection: "column",
-									alignItems: "flex-start",
-								}}
-							>
-								<Typography variant="subtitle1" sx={{ mb: 1 }}>
-									Contenido
-								</Typography>
-								<ReactQuill
-									value={content}
-									onChange={handleContentChange}
-									placeholder="Escribe aquí el contenido de tu nota..."
-									theme="snow"
-									style={{
-										width: "100%",
-										minHeight: "150px",
-									}}
-								/>
-								{formik.touched.content &&
-									formik.errors.content && (
-										<Typography
-											variant="caption"
-											color="error"
-											sx={{ mt: 1 }}
-										>
-											{formik.errors.content as string}
-										</Typography>
-									)}
-							</ListItem>
-							<ListItem
-								sx={{
-									display: "flex",
-									justifyContent: "space-between",
-									alignItems: "center",
-									gap: 3,
-								}}
-							>
-								<ColorPickerComponent
-									selectedColor={selectedColor}
-									setSelectedColor={setSelectedColor}
-								/>
-								<div
-									style={{
-										display: "flex",
-										justifyContent: "flex-end", // Alinea el selector de etiquetas a la derecha
-										marginTop: "8px", // Espaciado superior opcional
-									}}
-								>
-									<LabelsComponent
-										labels={labels}
-										taskId=""
-										updateLabels={updateLabels}
-									/>
-								</div>
-							</ListItem>
-						</List>
-					</Box>
-				</form>
-			</Dialog>
-		</div>
-	);
-}
+    const contentField = register('content');
+
+    return (
+        <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+            <DialogContent className="max-w-2xl">
+                <DialogTitle>{note ? 'Editar nota' : 'Nueva nota'}</DialogTitle>
+                <DialogDescription className="mt-1">
+                    Escribe usando formato Markdown y elige un color de la paleta.
+                </DialogDescription>
+
+                <form onSubmit={handleSubmit(onSubmit)} className="mt-4 space-y-4">
+                    <Input label="Título" placeholder="Título de la nota" error={errors.title?.message} {...register('title')} />
+
+                    <Tabs defaultValue="edit">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <TabsList>
+                                <TabsTrigger value="edit">Editar</TabsTrigger>
+                                <TabsTrigger value="preview">Vista previa</TabsTrigger>
+                            </TabsList>
+
+                            <div className="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    title="Negrita"
+                                    onClick={() => insertMarkdownSnippet('**', '**')}
+                                    className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                                >
+                                    <Bold className="h-4 w-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    title="Cursiva"
+                                    onClick={() => insertMarkdownSnippet('*', '*')}
+                                    className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                                >
+                                    <Italic className="h-4 w-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    title="Encabezado"
+                                    onClick={() => insertMarkdownSnippet('## ')}
+                                    className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                                >
+                                    <Heading2 className="h-4 w-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    title="Lista"
+                                    onClick={() => insertMarkdownSnippet('- ')}
+                                    className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                                >
+                                    <List className="h-4 w-4" />
+                                </button>
+                            </div>
+                        </div>
+
+                        <TabsContent value="edit">
+                            <textarea
+                                rows={8}
+                                placeholder="Escribe en Markdown..."
+                                className="w-full rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-3 font-mono text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
+                                {...contentField}
+                                ref={(el) => {
+                                    contentField.ref(el);
+                                    textareaRef.current = el;
+                                }}
+                            />
+                        </TabsContent>
+
+                        <TabsContent value="preview">
+                            <div
+                                style={{ backgroundColor: selectedColor }}
+                                className="min-h-[200px] rounded-[var(--radius-sm)] border border-[var(--border-default)] p-4 text-sm text-[var(--text-primary)]"
+                            >
+                                <Markdown>{currentContent || '*Nada para previsualizar*'}</Markdown>
+                            </div>
+                        </TabsContent>
+                    </Tabs>
+
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs font-medium text-[var(--text-secondary)]">Color:</span>
+                            {NOTE_PALETTE_COLORS.map((hex) => (
+                                <button
+                                    key={hex}
+                                    type="button"
+                                    aria-label={`Color ${hex}`}
+                                    onClick={() => setValue('color', hex)}
+                                    style={{ backgroundColor: hex }}
+                                    className={`h-6 w-6 rounded-full border transition-transform cursor-pointer ${
+                                        selectedColor === hex
+                                            ? 'scale-110 border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]'
+                                            : 'border-slate-300'
+                                    }`}
+                                />
+                            ))}
+                        </div>
+
+                        <label className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                            <input type="checkbox" className="h-4 w-4 rounded" {...register('favorite')} />
+                            <span>Favorita</span>
+                        </label>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2">
+                        {note && onDelete ? (
+                            <Button type="button" variant="danger" size="sm" onClick={onDelete}>
+                                Eliminar
+                            </Button>
+                        ) : (
+                            <div />
+                        )}
+                        <div className="flex gap-2">
+                            <Button type="button" variant="outline" onClick={onClose}>
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={isSubmitting}>
+                                {isSubmitting ? 'Guardando...' : 'Guardar nota'}
+                            </Button>
+                        </div>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+export default CreateNoteModal;

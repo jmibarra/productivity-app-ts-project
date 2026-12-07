@@ -1,179 +1,80 @@
-import * as React from "react";
+import React from 'react';
+import Markdown from 'react-markdown';
+import { Star, Trash2 } from 'lucide-react';
+import { format, isValid, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { Note as NoteModel } from '../../interfaces/notes';
 
-import { format, isValid } from "date-fns";
-
-import { Note } from "../../interfaces/notes";
-
-import { styled } from "@mui/material/styles";
-import Card from "@mui/material/Card";
-import CardHeader from "@mui/material/CardHeader";
-import CardContent from "@mui/material/CardContent";
-import CardActions from "@mui/material/CardActions";
-import Collapse from "@mui/material/Collapse";
-import IconButton, { IconButtonProps } from "@mui/material/IconButton";
-import Typography from "@mui/material/Typography";
-import { red } from "@mui/material/colors";
-import FavoriteIcon from "@mui/icons-material/Favorite";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import MoreVertIcon from "@mui/icons-material/MoreVert";
-import { Delete, ColorLens } from "@mui/icons-material";
-import LabelsComponent from "../common/Labels/LabelsComponent";
-
-interface Props {
-	note: Note;
-	index: number;
-	deleteNote: (id: string) => void;
-	updateLabels: (id: string, labels: string[]) => void;
-	updateFavorite: (id: string, favorite: boolean) => void;
+interface NoteProps {
+    note: NoteModel;
+    onSelect: (note: NoteModel) => void;
+    onToggleFavorite: (note: NoteModel) => void;
+    onDelete: (noteId: string) => void;
 }
 
-interface ExpandMoreProps extends IconButtonProps {
-	expand: boolean;
-}
+const formatNoteDate = (value?: string) => {
+    if (!value) return '';
+    const parsed = parseISO(value);
+    if (!isValid(parsed)) return '';
+    return format(parsed, 'd MMM yyyy', { locale: es });
+};
 
-const ExpandMore = styled((props: ExpandMoreProps) => {
-	const { expand, ...other } = props;
-	return <IconButton {...other} />;
-})(({ theme, expand }) => ({
-	transform: !expand ? "rotate(0deg)" : "rotate(180deg)",
-	marginLeft: "auto",
-	transition: theme.transitions.create("transform", {
-		duration: theme.transitions.duration.shortest,
-	}),
-}));
+/**
+ * Tarjeta de nota con renderizado Markdown seguro (sin HTML crudo).
+ */
+const Note: React.FC<NoteProps> = ({ note, onSelect, onToggleFavorite, onDelete }) => {
+    return (
+        <article
+            style={{ backgroundColor: note.color || '#FEF9C3' }}
+            className="flex min-h-[210px] flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--border-default)] p-4 shadow-xs transition-shadow hover:shadow-md"
+        >
+            <div>
+                <div className="mb-2 flex items-start justify-between gap-2">
+                    <button
+                        type="button"
+                        onClick={() => onSelect(note)}
+                        className="text-left text-base font-semibold text-[var(--text-primary)] hover:underline cursor-pointer"
+                    >
+                        {note.title}
+                    </button>
+                    <button
+                        type="button"
+                        aria-label={note.favorite ? 'Quitar de favoritos' : 'Marcar como favorita'}
+                        onClick={() => onToggleFavorite(note)}
+                        className="rounded p-1 text-[var(--text-secondary)] hover:bg-black/5 cursor-pointer"
+                    >
+                        <Star
+                            className={`h-4 w-4 ${
+                                note.favorite ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-secondary)]'
+                            }`}
+                        />
+                    </button>
+                </div>
 
-export default function NoteComponent({
-	note,
-	deleteNote,
-	updateLabels,
-	updateFavorite,
-}: Props) {
-	const [expanded, setExpanded] = React.useState(false);
+                <button
+                    type="button"
+                    onClick={() => onSelect(note)}
+                    className="block w-full text-left text-sm text-[var(--text-secondary)] line-clamp-6 cursor-pointer"
+                >
+                    <div className="prose prose-sm max-w-none break-words">
+                        <Markdown>{note.content || '*Nota vacía*'}</Markdown>
+                    </div>
+                </button>
+            </div>
 
-	const handleExpandClick = () => {
-		setExpanded(!expanded);
-	};
+            <div className="mt-4 flex items-center justify-between pt-2 text-xs text-[var(--text-secondary)]">
+                <span>{formatNoteDate(note.updatedAt || note.createdAt)}</span>
+                <button
+                    type="button"
+                    aria-label={`Eliminar nota ${note.title}`}
+                    onClick={() => onDelete(note._id)}
+                    className="rounded p-1 hover:bg-black/10 hover:text-[var(--status-danger)] cursor-pointer"
+                >
+                    <Trash2 className="h-4 w-4" />
+                </button>
+            </div>
+        </article>
+    );
+};
 
-	const handleDelete = () => {
-		deleteNote(note._id);
-	};
-
-	const handleFavorite = () => {
-		updateFavorite(note._id, note.favorite);
-	};
-
-	return (
-		<Card
-			sx={{
-				maxWidth: 345,
-				borderRadius: "16px",
-				transition: "all 0.3s ease-in-out",
-				"&:hover": {
-					transform: "translateY(-4px)",
-					boxShadow: 6,
-				},
-			}}
-			style={{ backgroundColor: note.color || "inherit" }}
-		>
-			<CardHeader
-				action={
-					<IconButton aria-label="settings" size="small">
-						<MoreVertIcon fontSize="small" />
-					</IconButton>
-				}
-				title={
-					<Typography
-						variant="h6"
-						sx={{
-							fontWeight: "bold",
-							fontSize: "1.1rem",
-						}}
-					>
-						{note.title}
-					</Typography>
-				}
-				subheader={
-					note.createdAt && isValid(new Date(note.createdAt))
-						? format(new Date(note.createdAt), "dd/MM/yyyy")
-						: ""
-				}
-				sx={{ pb: 0 }}
-			/>
-
-			<CardContent>
-				{/* Muestra una vista previa del contenido si es largo */}
-				{note.content.length > 200 ? (
-					<div
-						dangerouslySetInnerHTML={{
-							__html: `${note.content
-								.slice(0, 200)
-								.substring(
-									0,
-									note.content.slice(0, 200).lastIndexOf(" ")
-								)}...`,
-						}}
-						style={{
-							color: "text.secondary",
-							whiteSpace: "pre-wrap",
-						}}
-					/>
-				) : (
-					<div
-						dangerouslySetInnerHTML={{
-							__html: note.content,
-						}}
-						style={{
-							color: "text.secondary",
-							whiteSpace: "pre-wrap",
-						}}
-					/>
-				)}
-				<LabelsComponent
-					labels={note.labels ?? []}
-					taskId={note._id}
-					updateLabels={updateLabels}
-				/>
-			</CardContent>
-			<Collapse in={expanded} timeout="auto" unmountOnExit>
-				<CardContent sx={{ pt: 0 }}>
-					<div
-						dangerouslySetInnerHTML={{
-							__html: note.content,
-						}}
-						style={{ whiteSpace: "pre-wrap" }}
-					/>
-				</CardContent>
-			</Collapse>
-			<CardActions disableSpacing sx={{ justifyContent: "flex-end", pt: 0 }}>
-				<IconButton
-					aria-label="add to favorites"
-					onClick={handleFavorite}
-					size="small"
-				>
-					{note.favorite ? (
-						<FavoriteIcon sx={{ color: red[500] }} fontSize="small" />
-					) : (
-						<FavoriteIcon fontSize="small" />
-					)}
-				</IconButton>
-				<IconButton aria-label="share" onClick={handleDelete} size="small">
-					<Delete fontSize="small" />
-				</IconButton>
-				<IconButton aria-label="share" size="small">
-					<ColorLens fontSize="small" />
-				</IconButton>
-				{note.content && note.content.length > 200 && (
-					<ExpandMore
-						expand={expanded}
-						onClick={handleExpandClick}
-						aria-expanded={expanded}
-						aria-label="show more"
-						size="small"
-					>
-						<ExpandMoreIcon fontSize="small" />
-					</ExpandMore>
-				)}
-			</CardActions>
-		</Card>
-	);
-}
+export default Note;
