@@ -5,6 +5,7 @@ import { Calendar, Trash2 } from 'lucide-react';
 import { Task as TaskModel, TaskList } from '../../interfaces/tasks';
 import { Checkbox } from '../ui/Checkbox';
 import { Badge } from '../ui/Badge';
+import { TaskPriorityBadge } from './TaskPriorityControl';
 
 interface TaskProps {
     task: TaskModel;
@@ -13,12 +14,6 @@ interface TaskProps {
     onSelect: (task: TaskModel) => void;
     onDelete: (taskId: string) => void;
 }
-
-const PRIORITY_LABELS: Record<number, { label: string; variant: 'default' | 'warning' | 'danger' }> = {
-    1: { label: 'Baja', variant: 'default' },
-    2: { label: 'Media', variant: 'warning' },
-    3: { label: 'Alta', variant: 'danger' },
-};
 
 const formatDueDate = (value?: string) => {
     if (!value) return null;
@@ -32,7 +27,6 @@ const formatDueDate = (value?: string) => {
  */
 const Task: React.FC<TaskProps> = ({ task, list, onToggleComplete, onSelect, onDelete }) => {
     const formattedDate = formatDueDate(task.dueDate);
-    const priorityInfo = task.priority ? PRIORITY_LABELS[Number(task.priority)] : undefined;
 
     return (
         <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:border-slate-300">
@@ -64,7 +58,7 @@ const Task: React.FC<TaskProps> = ({ task, list, onToggleComplete, onSelect, onD
 
             <div className="flex shrink-0 items-center gap-2">
                 {list && <Badge variant="accent">{list.name}</Badge>}
-                {priorityInfo && <Badge variant={priorityInfo.variant}>{priorityInfo.label}</Badge>}
+                <TaskPriorityBadge priority={task.priority} />
                 {formattedDate && (
                     <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
                         <Calendar className="h-3.5 w-3.5" />

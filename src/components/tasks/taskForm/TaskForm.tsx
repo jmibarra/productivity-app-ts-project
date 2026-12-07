@@ -5,6 +5,7 @@ import { Task, TaskList } from '../../../interfaces/tasks';
 import { TaskFormValues, taskFormSchema } from './schemas';
 import { Input } from '../../ui/Input';
 import { Button } from '../../ui/Button';
+import { TaskPrioritySelector } from '../TaskPriorityControl';
 
 interface TaskFormProps {
     initialTask?: Task | null;
@@ -37,6 +38,8 @@ const TaskForm: React.FC<TaskFormProps> = ({
         register,
         handleSubmit,
         reset,
+        watch,
+        setValue,
         formState: { errors },
     } = useForm<TaskFormValues>({
         resolver: zodResolver(taskFormSchema),
@@ -83,23 +86,8 @@ const TaskForm: React.FC<TaskFormProps> = ({
                 />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input label="Fecha límite" type="date" {...register('dueDate')} />
-
-                <div className="flex flex-col gap-1.5">
-                    <label htmlFor="task-priority" className="text-xs font-medium text-[var(--text-secondary)]">
-                        Prioridad
-                    </label>
-                    <select
-                        id="task-priority"
-                        className="h-10 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm"
-                        {...register('priority')}
-                    >
-                        <option value={1}>Baja</option>
-                        <option value={2}>Media</option>
-                        <option value={3}>Alta</option>
-                    </select>
-                </div>
 
                 <div className="flex flex-col gap-1.5">
                     <label htmlFor="task-list" className="text-xs font-medium text-[var(--text-secondary)]">
@@ -118,6 +106,14 @@ const TaskForm: React.FC<TaskFormProps> = ({
                         ))}
                     </select>
                 </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">Prioridad</span>
+                <TaskPrioritySelector
+                    value={watch('priority')}
+                    onChange={(val) => setValue('priority', val, { shouldDirty: true, shouldValidate: true })}
+                />
             </div>
 
             <label className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
