@@ -15,6 +15,7 @@ export interface Note {
     content: string;
     favorite: boolean;
     color: string;
+    date?: string | null;
     labels?: string[];
     creator: string;
     createdAt?: string;

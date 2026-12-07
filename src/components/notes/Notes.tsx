@@ -22,12 +22,16 @@ const Notes: React.FC = () => {
     const notes = notesQuery.data?.notes ?? [];
 
     const handleSaveNote = async (values: NoteFormValues) => {
+        const payload = {
+            ...values,
+            date: values.date ? values.date : null,
+        };
         try {
             if (editingNote) {
-                await updateNote.mutateAsync({ id: editingNote._id, payload: values });
+                await updateNote.mutateAsync({ id: editingNote._id, payload });
                 toast({ title: 'Nota actualizada', variant: 'success' });
             } else {
-                await createNote.mutateAsync(values);
+                await createNote.mutateAsync(payload);
                 toast({ title: 'Nota creada', variant: 'success' });
             }
             setModalOpen(false);

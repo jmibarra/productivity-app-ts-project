@@ -22,6 +22,11 @@ interface CreateNoteModalProps {
 const isPaletteColor = (value?: string): value is NoteColor =>
     Boolean(value && NOTE_PALETTE_COLORS.includes(value as NoteColor));
 
+const toDateInputValue = (value?: string | null): string => {
+    if (!value) return '';
+    return value.slice(0, 10);
+};
+
 /**
  * Modal de creación y edición de notas con editor Markdown, barra de formato y vista previa.
  */
@@ -49,6 +54,7 @@ const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
             content: note?.content ?? '',
             favorite: note?.favorite ?? false,
             color: isPaletteColor(note?.color) ? note.color : '#FEF9C3',
+            date: toDateInputValue(note?.date),
         },
     });
 
@@ -59,6 +65,7 @@ const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
                 content: note?.content ?? '',
                 favorite: note?.favorite ?? false,
                 color: isPaletteColor(note?.color) ? note.color : '#FEF9C3',
+                date: toDateInputValue(note?.date),
             });
         }
     }, [open, note, reset]);
@@ -91,7 +98,17 @@ const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
                 </DialogDescription>
 
                 <form onSubmit={handleSubmit(onSubmit)} className="mt-4 space-y-4">
-                    <Input label="Título" placeholder="Título de la nota" error={errors.title?.message} {...register('title')} />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div className="sm:col-span-2">
+                            <Input
+                                label="Título"
+                                placeholder="Título de la nota"
+                                error={errors.title?.message}
+                                {...register('title')}
+                            />
+                        </div>
+                        <Input label="Fecha" type="date" {...register('date')} />
+                    </div>
 
                     <Tabs defaultValue="edit">
                         <div className="flex flex-wrap items-center justify-between gap-2">

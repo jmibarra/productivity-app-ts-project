@@ -6,6 +6,7 @@ export interface CreateNotePayload {
     content: string;
     favorite?: boolean;
     color: string;
+    date?: string | null;
     labels?: string[];
 }
 

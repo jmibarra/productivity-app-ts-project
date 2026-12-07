@@ -24,6 +24,7 @@ describe('Notes Markdown Flow', () => {
                     content: '**Importante**',
                     favorite: false,
                     color: '#FEF9C3',
+                    date: '2026-12-20T00:00:00.000Z',
                     creator: 'u1',
                 },
             ],
@@ -35,6 +36,7 @@ describe('Notes Markdown Flow', () => {
             content: '- Objetivo 1',
             favorite: false,
             color: '#DBEAFE',
+            date: '2026-12-25T00:00:00.000Z',
             creator: 'u1',
         });
         vi.mocked(notesService.remove).mockResolvedValue();
@@ -44,9 +46,11 @@ describe('Notes Markdown Flow', () => {
 
         expect(await screen.findByText('Bitácora')).toBeInTheDocument();
         expect(screen.getByText('Importante').tagName).toBe('STRONG');
+        expect(screen.getByText('20 dic 2026')).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'Nueva nota' }));
         await user.type(screen.getByLabelText('Título'), 'Plan semanal');
+        await user.type(screen.getByLabelText('Fecha'), '2026-12-25');
         await user.type(screen.getByPlaceholderText('Escribe en Markdown...'), '- Objetivo 1');
 
         await user.click(screen.getByRole('tab', { name: 'Vista previa' }));
@@ -58,6 +62,7 @@ describe('Notes Markdown Flow', () => {
                 expect.objectContaining({
                     title: 'Plan semanal',
                     content: '- Objetivo 1',
+                    date: '2026-12-25',
                 })
             );
         });

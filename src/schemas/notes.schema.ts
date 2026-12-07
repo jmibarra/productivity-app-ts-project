@@ -6,6 +6,7 @@ export const noteSchema = z.object({
     content: z.string().max(20000),
     favorite: z.boolean(),
     color: z.enum(NOTE_PALETTE_COLORS),
+    date: z.string().optional(),
 });
 
 export type NoteFormValues = z.infer<typeof noteSchema>;

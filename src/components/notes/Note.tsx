@@ -1,6 +1,6 @@
 import React from 'react';
 import Markdown from 'react-markdown';
-import { Star, Trash2 } from 'lucide-react';
+import { Calendar, Star, Trash2 } from 'lucide-react';
 import { format, isValid, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Note as NoteModel } from '../../interfaces/notes';
@@ -12,8 +12,14 @@ interface NoteProps {
     onDelete: (noteId: string) => void;
 }
 
-const formatNoteDate = (value?: string) => {
+const formatNoteDate = (value?: string | null, asLocalDate = false) => {
     if (!value) return '';
+    if (asLocalDate && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+        const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+        const localDate = new Date(year, month - 1, day);
+        if (!isValid(localDate)) return '';
+        return format(localDate, 'd MMM yyyy', { locale: es });
+    }
     const parsed = parseISO(value);
     if (!isValid(parsed)) return '';
     return format(parsed, 'd MMM yyyy', { locale: es });
@@ -23,6 +29,8 @@ const formatNoteDate = (value?: string) => {
  * Tarjeta de nota con renderizado Markdown seguro (sin HTML crudo).
  */
 const Note: React.FC<NoteProps> = ({ note, onSelect, onToggleFavorite, onDelete }) => {
+    const customDateText = formatNoteDate(note.date, true);
+    const fallbackDateText = formatNoteDate(note.updatedAt || note.createdAt, false);
     return (
         <article
             style={{ backgroundColor: note.color || '#FEF9C3' }}
@@ -63,7 +71,14 @@ const Note: React.FC<NoteProps> = ({ note, onSelect, onToggleFavorite, onDelete 
             </div>
 
             <div className="mt-4 flex items-center justify-between pt-2 text-xs text-[var(--text-secondary)]">
-                <span>{formatNoteDate(note.updatedAt || note.createdAt)}</span>
+                {customDateText ? (
+                    <span className="inline-flex items-center gap-1 font-medium">
+                        <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{customDateText}</span>
+                    </span>
+                ) : (
+                    <span>{fallbackDateText}</span>
+                )}
                 <button
                     type="button"
                     aria-label={`Eliminar nota ${note.title}`}
