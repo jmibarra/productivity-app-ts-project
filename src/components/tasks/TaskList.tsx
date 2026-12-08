@@ -10,6 +10,8 @@ interface TaskListProps {
     onToggleComplete: (task: TaskModel) => void;
     onSelectTask: (task: TaskModel) => void;
     onDeleteTask: (taskId: string) => void;
+    onDragStartTask?: (task: TaskModel) => void;
+    onDragEndTask?: () => void;
 }
 
 /**
@@ -21,6 +23,8 @@ const TaskList: React.FC<TaskListProps> = ({
     onToggleComplete,
     onSelectTask,
     onDeleteTask,
+    onDragStartTask,
+    onDragEndTask,
 }) => {
     if (tasks.length === 0) {
         return (
@@ -44,6 +48,8 @@ const TaskList: React.FC<TaskListProps> = ({
                     onToggleComplete={onToggleComplete}
                     onSelect={onSelectTask}
                     onDelete={onDeleteTask}
+                    onDragStartTask={onDragStartTask}
+                    onDragEndTask={onDragEndTask}
                 />
             ))}
         </div>

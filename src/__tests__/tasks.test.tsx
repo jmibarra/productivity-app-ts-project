@@ -50,7 +50,7 @@ describe('Tasks & Lists Flow', () => {
                     completed: false,
                     priority: 3,
                     creator: 'u1',
-                    list: 'l1',
+                    list: null,
                 },
             ],
             count: 1,
@@ -98,7 +98,7 @@ describe('Tasks & Lists Flow', () => {
                     completed: false,
                     priority: 3,
                     creator: 'u1',
-                    list: 'l1',
+                    list: null,
                 },
             ],
             count: 1,
@@ -109,7 +109,7 @@ describe('Tasks & Lists Flow', () => {
             completed: false,
             priority: 1,
             creator: 'u1',
-            list: 'l1',
+            list: null,
         });
 
         const user = userEvent.setup();
@@ -178,41 +178,65 @@ describe('Tasks & Lists Flow', () => {
         });
     });
 
-    it('muestra vistas rápidas Buzón de entrada, Hoy, Mañana, Próximos 7 días y filtra por Hoy', async () => {
+    it('muestra solo tareas sin lista en Bandeja de entrada, filtra por Hoy y permite arrastrar una tarea a una lista', async () => {
         const todayKey = format(new Date(), 'yyyy-MM-dd');
 
         vi.mocked(listFoldersService.getAll).mockResolvedValue([]);
-        vi.mocked(taskListsService.getAll).mockResolvedValue([]);
+        vi.mocked(taskListsService.getAll).mockResolvedValue([
+            { _id: 'l1', name: 'Trabajo', order: 0, creator: 'u1', color: '#2563EB' },
+        ]);
         vi.mocked(tasksService.getAll).mockResolvedValue({
             tasks: [
                 {
-                    _id: 't-today',
-                    title: 'Reunión diaria',
+                    _id: 't-inbox',
+                    title: 'Captura rápida',
                     completed: false,
                     dueDate: `${todayKey}T00:00:00.000Z`,
                     creator: 'u1',
+                    list: null,
                 },
                 {
-                    _id: 't-nodate',
-                    title: 'Sin vencimiento',
+                    _id: 't-assigned',
+                    title: 'Ya asignada',
                     completed: false,
                     creator: 'u1',
+                    list: 'l1',
                 },
             ],
             count: 2,
+        });
+        vi.mocked(tasksService.update).mockResolvedValue({
+            _id: 't-inbox',
+            title: 'Captura rápida',
+            completed: false,
+            dueDate: `${todayKey}T00:00:00.000Z`,
+            creator: 'u1',
+            list: 'l1',
         });
 
         const user = userEvent.setup();
         renderWithProviders(<Tasks />);
 
-        expect(await screen.findByText('Buzón de entrada')).toBeInTheDocument();
+        expect(await screen.findByText('Bandeja de entrada')).toBeInTheDocument();
         expect(screen.getByText('Hoy')).toBeInTheDocument();
         expect(screen.getByText('Mañana')).toBeInTheDocument();
         expect(screen.getByText('Próximos 7 días')).toBeInTheDocument();
 
-        await user.click(screen.getByRole('button', { name: /Hoy/i }));
+        // Bandeja de entrada solo muestra tareas sin lista
+        expect(await screen.findByText('Captura rápida')).toBeInTheDocument();
+        expect(screen.queryByText('Ya asignada')).not.toBeInTheDocument();
 
-        expect(screen.getByText('Reunión diaria')).toBeInTheDocument();
-        expect(screen.queryByText('Sin vencimiento')).not.toBeInTheDocument();
+        // Arrastrar tarea de Bandeja de entrada hacia la lista Trabajo
+        const draggableTask = screen.getByLabelText('Arrastrar tarea Captura rápida');
+        const targetList = screen.getByLabelText('Arrastrar lista Trabajo');
+        fireEvent.dragStart(draggableTask);
+        fireEvent.drop(targetList);
+
+        await waitFor(() => {
+            expect(tasksService.update).toHaveBeenCalledWith('t-inbox', { list: 'l1' });
+        });
+
+        await user.click(screen.getByRole('button', { name: /Hoy/i }));
+        expect(screen.getByText('Captura rápida')).toBeInTheDocument();
     });
 });

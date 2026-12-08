@@ -29,12 +29,12 @@ import { Input } from '../ui/Input';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog';
 import { useToast } from '../ui/Toast';
 
-export type SmartTaskView = 'all' | 'today' | 'tomorrow' | 'next7';
+export type SmartTaskView = 'inbox' | 'today' | 'tomorrow' | 'next7';
 
 export const LIST_ICONS = ['📋', '👤', '♻️', '🏠', '💼', '📌', '🎯', '🛒', '📚', '💡', '🏋️', '✈️'] as const;
 
 export interface TaskSidebarCounts {
-    all: number;
+    inbox: number;
     today: number;
     tomorrow: number;
     next7: number;
@@ -47,8 +47,10 @@ interface ListsTreeSidebarProps {
     selectedListId: string | null;
     selectedSmartView: SmartTaskView;
     counts: TaskSidebarCounts;
+    draggedTaskId?: string | null;
     onSelectSmartView: (view: SmartTaskView) => void;
     onSelectList: (listId: string | null) => void;
+    onMoveTaskToList?: (taskId: string, targetListId: string | null) => Promise<void> | void;
 }
 
 /**
@@ -101,8 +103,10 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
     selectedListId,
     selectedSmartView,
     counts,
+    draggedTaskId = null,
     onSelectSmartView,
     onSelectList,
+    onMoveTaskToList,
 }) => {
     const { toast } = useToast();
     const createList = useCreateList();
@@ -281,7 +285,12 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
     };
 
     const smartViews: Array<{ id: SmartTaskView; label: string; count: number; icon: React.ReactNode }> = [
-        { id: 'all', label: 'Buzón de entrada', count: counts.all, icon: <Inbox className="h-4 w-4 text-slate-600" /> },
+        {
+            id: 'inbox',
+            label: 'Bandeja de entrada',
+            count: counts.inbox,
+            icon: <Inbox className="h-4 w-4 text-slate-600" />,
+        },
         { id: 'today', label: 'Hoy', count: counts.today, icon: <Calendar className="h-4 w-4 text-slate-600" /> },
         { id: 'tomorrow', label: 'Mañana', count: counts.tomorrow, icon: <Sunrise className="h-4 w-4 text-slate-600" /> },
         {
@@ -292,10 +301,21 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
         },
     ];
 
+    const getDraggedTaskFromEvent = (e: React.DragEvent): string | null => {
+        if (draggedTaskId) return draggedTaskId;
+        try {
+            const fromTransfer = e.dataTransfer?.getData('application/x-task-id');
+            return fromTransfer || null;
+        } catch {
+            return null;
+        }
+    };
+
     const renderListRow = (list: TaskList, indented = false) => {
         const isSelected = selectedListId === list._id;
         const dropKey = `list:${list._id}`;
-        const isDropTarget = dragOverKey === dropKey && draggedListId !== list._id;
+        const isDropTarget =
+            dragOverKey === dropKey && (Boolean(draggedTaskId) || draggedListId !== list._id);
         const listCount = counts.byList[list._id] ?? 0;
 
         return (
@@ -320,9 +340,18 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
                     e.stopPropagation();
                     setDragOverKey(dropKey);
                 }}
+                onDragLeave={() => {
+                    if (dragOverKey === dropKey) setDragOverKey(null);
+                }}
                 onDrop={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    setDragOverKey(null);
+                    const taskId = getDraggedTaskFromEvent(e);
+                    if (taskId && onMoveTaskToList) {
+                        void onMoveTaskToList(taskId, list._id);
+                        return;
+                    }
                     void handleDropMove(list.folder ?? null, list._id);
                 }}
                 className={`group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-sm transition-colors ${
@@ -390,13 +419,43 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
             <nav aria-label="Vistas rápidas de tareas" className="space-y-0.5">
                 {smartViews.map((view) => {
                     const isActive = selectedListId === null && selectedSmartView === view.id;
+                    const isInboxDrop = view.id === 'inbox' && dragOverKey === 'inbox' && Boolean(draggedTaskId);
                     return (
                         <button
                             key={view.id}
                             type="button"
                             onClick={() => onSelectSmartView(view.id)}
+                            onDragOver={
+                                view.id === 'inbox'
+                                    ? (e) => {
+                                          e.preventDefault();
+                                          setDragOverKey('inbox');
+                                      }
+                                    : undefined
+                            }
+                            onDragLeave={
+                                view.id === 'inbox'
+                                    ? () => {
+                                          if (dragOverKey === 'inbox') setDragOverKey(null);
+                                      }
+                                    : undefined
+                            }
+                            onDrop={
+                                view.id === 'inbox'
+                                    ? (e) => {
+                                          e.preventDefault();
+                                          setDragOverKey(null);
+                                          const taskId = getDraggedTaskFromEvent(e);
+                                          if (taskId && onMoveTaskToList) {
+                                              void onMoveTaskToList(taskId, null);
+                                          }
+                                      }
+                                    : undefined
+                            }
                             className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm transition-colors cursor-pointer ${
-                                isActive
+                                isInboxDrop
+                                    ? 'bg-[var(--accent-soft)] ring-2 ring-[var(--accent-primary)] font-medium text-[var(--text-primary)]'
+                                    : isActive
                                     ? 'bg-slate-100 font-medium text-[var(--text-primary)]'
                                     : 'text-[var(--text-primary)] hover:bg-slate-50'
                             }`}

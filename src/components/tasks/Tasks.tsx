@@ -20,7 +20,8 @@ const PAGE_SIZE = 10;
 const Tasks: React.FC = () => {
     const { toast } = useToast();
     const [selectedListId, setSelectedListId] = useState<string | null>(null);
-    const [selectedSmartView, setSelectedSmartView] = useState<SmartTaskView>('all');
+    const [selectedSmartView, setSelectedSmartView] = useState<SmartTaskView>('inbox');
+    const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
     const [page, setPage] = useState(1);
     const [sortBy, setSortBy] = useState<NonNullable<TasksQueryParams['sortBy']>>('createdAt');
     const [sortDirection, setSortDirection] = useState<NonNullable<TasksQueryParams['sortDirection']>>('desc');
@@ -56,16 +57,17 @@ const Tasks: React.FC = () => {
 
     const counts: TaskSidebarCounts = useMemo(() => {
         const byList: Record<string, number> = {};
-        let all = 0;
+        let inbox = 0;
         let today = 0;
         let tomorrow = 0;
         let next7 = 0;
 
         for (const task of summaryTasks) {
             if (task.completed) continue;
-            all += 1;
             if (task.list) {
                 byList[task.list] = (byList[task.list] ?? 0) + 1;
+            } else {
+                inbox += 1;
             }
             const dueKey = task.dueDate?.slice(0, 10);
             if (dueKey) {
@@ -75,13 +77,17 @@ const Tasks: React.FC = () => {
             }
         }
 
-        return { all, today, tomorrow, next7, byList };
+        return { inbox, today, tomorrow, next7, byList };
     }, [summaryTasks, todayKey, tomorrowKey, next7EndKey]);
 
-    const isSmartDateFilter = selectedListId === null && selectedSmartView !== 'all';
+    const isSmartView = selectedListId === null;
 
     const displayedTasks = useMemo(() => {
-        if (!isSmartDateFilter) return tasks;
+        if (!isSmartView) return tasks;
+
+        if (selectedSmartView === 'inbox') {
+            return summaryTasks.filter((task) => !task.list);
+        }
 
         return summaryTasks.filter((task) => {
             if (task.completed) return false;
@@ -91,12 +97,12 @@ const Tasks: React.FC = () => {
             if (selectedSmartView === 'tomorrow') return dueKey === tomorrowKey;
             return dueKey >= todayKey && dueKey <= next7EndKey;
         });
-    }, [isSmartDateFilter, tasks, summaryTasks, selectedSmartView, todayKey, tomorrowKey, next7EndKey]);
+    }, [isSmartView, tasks, summaryTasks, selectedSmartView, todayKey, tomorrowKey, next7EndKey]);
 
     const handleSelectList = (listId: string | null) => {
         setSelectedListId(listId);
-        if (listId !== null) {
-            setSelectedSmartView('all');
+        if (listId === null) {
+            setSelectedSmartView('inbox');
         }
         setPage(1);
     };
@@ -105,6 +111,23 @@ const Tasks: React.FC = () => {
         setSelectedSmartView(view);
         setSelectedListId(null);
         setPage(1);
+    };
+
+    const handleMoveTaskToList = async (taskId: string, targetListId: string | null) => {
+        setDraggedTaskId(null);
+        try {
+            await updateTask.mutateAsync({
+                id: taskId,
+                payload: { list: targetListId },
+            });
+            const targetList = targetListId ? lists.find((item) => item._id === targetListId) : null;
+            toast({
+                title: targetList ? `Tarea movida a ${targetList.name}` : 'Tarea movida a Bandeja de entrada',
+                variant: 'success',
+            });
+        } catch {
+            toast({ title: 'No se pudo mover la tarea de lista', variant: 'error' });
+        }
     };
 
     const handleQuickCreate = async (title: string) => {
@@ -200,8 +223,10 @@ const Tasks: React.FC = () => {
                         selectedListId={selectedListId}
                         selectedSmartView={selectedSmartView}
                         counts={counts}
+                        draggedTaskId={draggedTaskId}
                         onSelectSmartView={handleSelectSmartView}
                         onSelectList={handleSelectList}
+                        onMoveTaskToList={handleMoveTaskToList}
                     />
                 </div>
 
@@ -210,7 +235,7 @@ const Tasks: React.FC = () => {
                         <TaskQuickInput onCreateQuickTask={handleQuickCreate} isSubmitting={createTask.isPending} />
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                             <span className="text-xs text-[var(--text-muted)]">
-                                {isSmartDateFilter ? displayedTasks.length : totalCount} tareas en total
+                                {isSmartView ? displayedTasks.length : totalCount} tareas en total
                             </span>
                             <FilterAndSortComponent
                                 sortBy={sortBy}
@@ -244,10 +269,12 @@ const Tasks: React.FC = () => {
                                 setModalOpen(true);
                             }}
                             onDeleteTask={handleDeleteTask}
+                            onDragStartTask={(task) => setDraggedTaskId(task._id)}
+                            onDragEndTask={() => setDraggedTaskId(null)}
                         />
                     )}
 
-                    {!isSmartDateFilter && totalPages > 1 && (
+                    {!isSmartView && totalPages > 1 && (
                         <div className="flex items-center justify-between pt-2">
                             <Button
                                 variant="outline"

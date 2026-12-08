@@ -1,7 +1,7 @@
 import React from 'react';
 import { format, isValid, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Calendar, Trash2 } from 'lucide-react';
+import { Calendar, GripVertical, Trash2 } from 'lucide-react';
 import { Task as TaskModel, TaskList } from '../../interfaces/tasks';
 import { Checkbox } from '../ui/Checkbox';
 import { Badge } from '../ui/Badge';
@@ -13,6 +13,8 @@ interface TaskProps {
     onToggleComplete: (task: TaskModel) => void;
     onSelect: (task: TaskModel) => void;
     onDelete: (taskId: string) => void;
+    onDragStartTask?: (task: TaskModel) => void;
+    onDragEndTask?: () => void;
 }
 
 const formatDueDate = (value?: string) => {
@@ -25,12 +27,37 @@ const formatDueDate = (value?: string) => {
 /**
  * Tarjeta individual de tarea con estado, prioridad, fecha y acciones.
  */
-const Task: React.FC<TaskProps> = ({ task, list, onToggleComplete, onSelect, onDelete }) => {
+const Task: React.FC<TaskProps> = ({
+    task,
+    list,
+    onToggleComplete,
+    onSelect,
+    onDelete,
+    onDragStartTask,
+    onDragEndTask,
+}) => {
     const formattedDate = formatDueDate(task.dueDate);
 
     return (
-        <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:border-slate-300">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div
+            draggable
+            aria-label={`Arrastrar tarea ${task.title}`}
+            onDragStart={(e) => {
+                onDragStartTask?.(task);
+                try {
+                    e.dataTransfer?.setData('application/x-task-id', task._id);
+                } catch {
+                    // Ignora entornos de prueba sin dataTransfer completo
+                }
+            }}
+            onDragEnd={() => onDragEndTask?.()}
+            className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-3 transition-colors hover:border-slate-300"
+        >
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <GripVertical
+                    className="h-4 w-4 shrink-0 cursor-grab text-[var(--text-muted)]"
+                    aria-hidden="true"
+                />
                 <Checkbox
                     checked={task.completed}
                     onCheckedChange={() => onToggleComplete(task)}
