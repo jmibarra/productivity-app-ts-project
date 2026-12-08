@@ -1,14 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
+    Calendar,
+    CalendarDays,
     ChevronDown,
     ChevronRight,
     Folder,
-    FolderOpen,
     FolderPlus,
     GripVertical,
     Inbox,
     Pencil,
     Plus,
+    Sunrise,
     Trash2,
 } from 'lucide-react';
 import { ListFolder, TaskList } from '../../interfaces/tasks';
@@ -27,10 +29,25 @@ import { Input } from '../ui/Input';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog';
 import { useToast } from '../ui/Toast';
 
+export type SmartTaskView = 'all' | 'today' | 'tomorrow' | 'next7';
+
+export const LIST_ICONS = ['📋', '👤', '♻️', '🏠', '💼', '📌', '🎯', '🛒', '📚', '💡', '🏋️', '✈️'] as const;
+
+export interface TaskSidebarCounts {
+    all: number;
+    today: number;
+    tomorrow: number;
+    next7: number;
+    byList: Record<string, number>;
+}
+
 interface ListsTreeSidebarProps {
     lists: TaskList[];
     folders: ListFolder[];
     selectedListId: string | null;
+    selectedSmartView: SmartTaskView;
+    counts: TaskSidebarCounts;
+    onSelectSmartView: (view: SmartTaskView) => void;
     onSelectList: (listId: string | null) => void;
 }
 
@@ -76,12 +93,15 @@ const buildReorderedPayload = (
 };
 
 /**
- * Barra lateral en forma de árbol para carpetas y listas arrastrables.
+ * Barra lateral en árbol con vistas inteligentes, carpetas limpias y listas arrastrables.
  */
 const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
     lists,
     folders,
     selectedListId,
+    selectedSmartView,
+    counts,
+    onSelectSmartView,
     onSelectList,
 }) => {
     const { toast } = useToast();
@@ -101,6 +121,7 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
     const [listModalOpen, setListModalOpen] = useState(false);
     const [editingList, setEditingList] = useState<TaskList | null>(null);
     const [listName, setListName] = useState('');
+    const [listIcon, setListIcon] = useState<string>('📋');
     const [listColor, setListColor] = useState('#2563EB');
     const [listFolderId, setListFolderId] = useState<string>('');
 
@@ -148,6 +169,7 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
     const openCreateList = (defaultFolderId = '') => {
         setEditingList(null);
         setListName('');
+        setListIcon('📋');
         setListColor('#2563EB');
         setListFolderId(defaultFolderId);
         setListModalOpen(true);
@@ -156,6 +178,7 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
     const openEditList = (list: TaskList) => {
         setEditingList(list);
         setListName(list.name);
+        setListIcon(list.icon || '📋');
         setListColor(list.color || '#2563EB');
         setListFolderId(list.folder || '');
         setListModalOpen(true);
@@ -203,12 +226,13 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
             if (editingList) {
                 await updateList.mutateAsync({
                     id: editingList._id,
-                    payload: { name: trimmed, color: listColor, folder: targetFolder },
+                    payload: { name: trimmed, icon: listIcon, color: listColor, folder: targetFolder },
                 });
                 toast({ title: 'Lista actualizada', variant: 'success' });
             } else {
                 const created = await createList.mutateAsync({
                     name: trimmed,
+                    icon: listIcon,
                     color: listColor,
                     folder: targetFolder,
                 });
@@ -256,10 +280,23 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
         }
     };
 
+    const smartViews: Array<{ id: SmartTaskView; label: string; count: number; icon: React.ReactNode }> = [
+        { id: 'all', label: 'Buzón de entrada', count: counts.all, icon: <Inbox className="h-4 w-4 text-slate-600" /> },
+        { id: 'today', label: 'Hoy', count: counts.today, icon: <Calendar className="h-4 w-4 text-slate-600" /> },
+        { id: 'tomorrow', label: 'Mañana', count: counts.tomorrow, icon: <Sunrise className="h-4 w-4 text-slate-600" /> },
+        {
+            id: 'next7',
+            label: 'Próximos 7 días',
+            count: counts.next7,
+            icon: <CalendarDays className="h-4 w-4 text-slate-600" />,
+        },
+    ];
+
     const renderListRow = (list: TaskList, indented = false) => {
         const isSelected = selectedListId === list._id;
         const dropKey = `list:${list._id}`;
         const isDropTarget = dragOverKey === dropKey && draggedListId !== list._id;
+        const listCount = counts.byList[list._id] ?? 0;
 
         return (
             <div
@@ -288,51 +325,57 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
                     e.stopPropagation();
                     void handleDropMove(list.folder ?? null, list._id);
                 }}
-                className={`group flex items-center justify-between gap-1.5 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs transition-colors ${
-                    indented ? 'ml-4' : ''
+                className={`group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-sm transition-colors ${
+                    indented ? 'pl-6' : ''
                 } ${
                     isDropTarget
                         ? 'bg-[var(--accent-soft)] ring-2 ring-[var(--accent-primary)]'
                         : isSelected
-                        ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                        ? 'bg-slate-100 font-medium text-[var(--text-primary)]'
+                        : 'text-[var(--text-primary)] hover:bg-slate-50'
                 }`}
             >
-                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                     <GripVertical
-                        className="h-3.5 w-3.5 shrink-0 cursor-grab text-[var(--text-muted)]"
+                        className="h-3.5 w-3.5 shrink-0 cursor-grab text-slate-300 opacity-0 transition-opacity group-hover:opacity-100"
                         aria-hidden="true"
                     />
                     <button
                         type="button"
                         onClick={() => onSelectList(list._id)}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
                     >
-                        <span
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: list.color || '#2563EB' }}
-                        />
+                        <span className="shrink-0 text-base leading-none" aria-hidden="true">
+                            {list.icon || '📋'}
+                        </span>
                         <span className="truncate">{list.name}</span>
                     </button>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-0.5 opacity-80 group-hover:opacity-100">
-                    <button
-                        type="button"
-                        aria-label={`Editar lista ${list.name}`}
-                        onClick={() => openEditList(list)}
-                        className="rounded p-1 text-[var(--text-muted)] hover:bg-white/60 hover:text-[var(--text-primary)] cursor-pointer"
-                    >
-                        <Pencil className="h-3 w-3" />
-                    </button>
-                    <button
-                        type="button"
-                        aria-label={`Eliminar lista ${list.name}`}
-                        onClick={() => handleDeleteList(list)}
-                        className="rounded p-1 text-[var(--text-muted)] hover:bg-red-50 hover:text-[var(--status-danger)] cursor-pointer"
-                    >
-                        <Trash2 className="h-3 w-3" />
-                    </button>
+                <div className="flex shrink-0 items-center gap-2">
+                    <div className="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex">
+                        <button
+                            type="button"
+                            aria-label={`Editar lista ${list.name}`}
+                            onClick={() => openEditList(list)}
+                            className="rounded p-1 text-[var(--text-muted)] hover:bg-white hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                            <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                            type="button"
+                            aria-label={`Eliminar lista ${list.name}`}
+                            onClick={() => handleDeleteList(list)}
+                            className="rounded p-1 text-[var(--text-muted)] hover:bg-red-50 hover:text-[var(--status-danger)] cursor-pointer"
+                        >
+                            <Trash2 className="h-3 w-3" />
+                        </button>
+                    </div>
+                    <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: list.color || '#2563EB' }}
+                    />
+                    <span className="min-w-[16px] text-right text-xs text-slate-400">{listCount}</span>
                 </div>
             </div>
         );
@@ -341,53 +384,65 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
     return (
         <aside
             aria-label="Árbol de listas y carpetas"
-            className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5"
+            className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-3"
         >
-            <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">Listas</h2>
+            {/* Sección superior de vistas rápidas */}
+            <nav aria-label="Vistas rápidas de tareas" className="space-y-0.5">
+                {smartViews.map((view) => {
+                    const isActive = selectedListId === null && selectedSmartView === view.id;
+                    return (
+                        <button
+                            key={view.id}
+                            type="button"
+                            onClick={() => onSelectSmartView(view.id)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm transition-colors cursor-pointer ${
+                                isActive
+                                    ? 'bg-slate-100 font-medium text-[var(--text-primary)]'
+                                    : 'text-[var(--text-primary)] hover:bg-slate-50'
+                            }`}
+                        >
+                            <span className="flex min-w-0 items-center gap-3">
+                                {view.icon}
+                                <span className="truncate">{view.label}</span>
+                            </span>
+                            <span className="text-xs text-slate-400">{view.count}</span>
+                        </button>
+                    );
+                })}
+            </nav>
+
+            <div className="my-3 border-t border-slate-100" />
+
+            {/* Cabecera sutil Listas + acciones */}
+            <div className="mb-1.5 flex items-center justify-between px-2">
+                <span className="text-xs font-medium text-slate-400">Listas</span>
                 <div className="flex items-center gap-1">
-                    <Button
+                    <button
                         type="button"
-                        variant="outline"
-                        size="sm"
                         aria-label="Nueva carpeta"
                         title="Nueva carpeta"
                         onClick={openCreateFolder}
+                        className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-[var(--text-primary)] cursor-pointer"
                     >
-                        <FolderPlus className="h-3.5 w-3.5" />
-                        <span className="text-xs">Carpeta</span>
-                    </Button>
-                    <Button
+                        <FolderPlus className="h-4 w-4" />
+                    </button>
+                    <button
                         type="button"
-                        variant="outline"
-                        size="sm"
                         aria-label="Nueva lista"
                         title="Nueva lista"
                         onClick={() => openCreateList('')}
+                        className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-[var(--text-primary)] cursor-pointer"
                     >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span className="text-xs">Lista</span>
-                    </Button>
+                        <Plus className="h-4 w-4" />
+                    </button>
                 </div>
             </div>
 
-            <button
-                type="button"
-                onClick={() => onSelectList(null)}
-                className={`mb-2 flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                    selectedListId === null
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
-                }`}
-            >
-                <Inbox className="h-3.5 w-3.5" />
-                <span>Todas</span>
-            </button>
-
-            <div className="space-y-1.5">
+            <div className="space-y-1">
                 {sortedFolders.map((folder) => {
                     const isCollapsed = Boolean(collapsedFolders[folder._id]);
                     const folderLists = listsByFolder.get(folder._id) ?? [];
+                    const folderCount = folderLists.reduce((acc, item) => acc + (counts.byList[item._id] ?? 0), 0);
                     const dropKey = `folder:${folder._id}`;
                     const isFolderDropTarget = dragOverKey === dropKey;
 
@@ -406,13 +461,13 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
                                 e.preventDefault();
                                 void handleDropMove(folder._id);
                             }}
-                            className={`rounded-[var(--radius-md)] border p-1.5 transition-colors ${
+                            className={`rounded-xl transition-colors ${
                                 isFolderDropTarget
-                                    ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] ring-2 ring-[var(--accent-primary)]'
-                                    : 'border-transparent bg-[var(--bg-subtle)]/50'
+                                    ? 'bg-[var(--accent-soft)] ring-2 ring-[var(--accent-primary)]'
+                                    : ''
                             }`}
                         >
-                            <div className="group flex items-center justify-between gap-1 px-1 py-1">
+                            <div className="group flex items-center justify-between gap-1 rounded-xl px-1.5 py-1.5 hover:bg-slate-50">
                                 <button
                                     type="button"
                                     onClick={() =>
@@ -421,67 +476,56 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
                                             [folder._id]: !prev[folder._id],
                                         }))
                                     }
-                                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
+                                    className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-[var(--text-primary)] cursor-pointer"
                                 >
                                     {isCollapsed ? (
-                                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                                     ) : (
-                                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                                     )}
-                                    {isCollapsed ? (
-                                        <Folder
-                                            className="h-3.5 w-3.5 shrink-0"
-                                            style={{ color: folder.color || '#475569' }}
-                                        />
-                                    ) : (
-                                        <FolderOpen
-                                            className="h-3.5 w-3.5 shrink-0"
-                                            style={{ color: folder.color || '#475569' }}
-                                        />
-                                    )}
+                                    <Folder
+                                        className="h-4 w-4 shrink-0"
+                                        style={{ color: folder.color || '#334155' }}
+                                    />
                                     <span className="truncate">{folder.name}</span>
-                                    <span className="text-[10px] font-normal text-[var(--text-muted)]">
-                                        ({folderLists.length})
-                                    </span>
                                 </button>
 
-                                <div className="flex shrink-0 items-center gap-0.5 opacity-80 group-hover:opacity-100">
-                                    <button
-                                        type="button"
-                                        aria-label={`Agregar lista en ${folder.name}`}
-                                        onClick={() => openCreateList(folder._id)}
-                                        className="rounded p-1 text-[var(--text-muted)] hover:bg-white hover:text-[var(--text-primary)] cursor-pointer"
-                                    >
-                                        <Plus className="h-3 w-3" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        aria-label={`Editar carpeta ${folder.name}`}
-                                        onClick={() => openEditFolder(folder)}
-                                        className="rounded p-1 text-[var(--text-muted)] hover:bg-white hover:text-[var(--text-primary)] cursor-pointer"
-                                    >
-                                        <Pencil className="h-3 w-3" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        aria-label={`Eliminar carpeta ${folder.name}`}
-                                        onClick={() => handleDeleteFolder(folder)}
-                                        className="rounded p-1 text-[var(--text-muted)] hover:bg-red-50 hover:text-[var(--status-danger)] cursor-pointer"
-                                    >
-                                        <Trash2 className="h-3 w-3" />
-                                    </button>
+                                <div className="flex shrink-0 items-center gap-1 pr-1">
+                                    <div className="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex">
+                                        <button
+                                            type="button"
+                                            aria-label={`Agregar lista en ${folder.name}`}
+                                            onClick={() => openCreateList(folder._id)}
+                                            className="rounded p-1 text-[var(--text-muted)] hover:bg-white hover:text-[var(--text-primary)] cursor-pointer"
+                                        >
+                                            <Plus className="h-3 w-3" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label={`Editar carpeta ${folder.name}`}
+                                            onClick={() => openEditFolder(folder)}
+                                            className="rounded p-1 text-[var(--text-muted)] hover:bg-white hover:text-[var(--text-primary)] cursor-pointer"
+                                        >
+                                            <Pencil className="h-3 w-3" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label={`Eliminar carpeta ${folder.name}`}
+                                            onClick={() => handleDeleteFolder(folder)}
+                                            className="rounded p-1 text-[var(--text-muted)] hover:bg-red-50 hover:text-[var(--status-danger)] cursor-pointer"
+                                        >
+                                            <Trash2 className="h-3 w-3" />
+                                        </button>
+                                    </div>
+                                    <span className="min-w-[16px] text-right text-xs text-slate-400">
+                                        {folderCount}
+                                    </span>
                                 </div>
                             </div>
 
                             {!isCollapsed && (
-                                <div className="mt-1 space-y-0.5">
-                                    {folderLists.length === 0 ? (
-                                        <p className="ml-5 px-2 py-1 text-[11px] text-[var(--text-muted)]">
-                                            Arrastra listas aquí
-                                        </p>
-                                    ) : (
-                                        folderLists.map((list) => renderListRow(list, true))
-                                    )}
+                                <div className="mt-0.5 space-y-0.5">
+                                    {folderLists.map((list) => renderListRow(list, true))}
                                 </div>
                             )}
                         </div>
@@ -501,24 +545,14 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
                         e.preventDefault();
                         void handleDropMove(null);
                     }}
-                    className={`rounded-[var(--radius-md)] p-1 transition-colors ${
+                    className={`rounded-xl transition-colors ${
                         dragOverKey === 'root'
                             ? 'bg-[var(--accent-soft)] ring-2 ring-[var(--accent-primary)]'
                             : ''
                     }`}
                 >
-                    {sortedFolders.length > 0 && (
-                        <p className="mb-1 px-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
-                            Sin carpeta
-                        </p>
-                    )}
                     <div className="space-y-0.5">
                         {rootLists.map((list) => renderListRow(list, false))}
-                        {rootLists.length === 0 && sortedFolders.length === 0 && (
-                            <p className="px-2 py-2 text-xs text-[var(--text-muted)]">
-                                Crea una carpeta o una lista para organizar tus tareas.
-                            </p>
-                        )}
                     </div>
                 </div>
             </div>
@@ -533,7 +567,7 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
                         <Input
                             id="folder-name-input"
                             label="Nombre de la carpeta"
-                            placeholder="Trabajo, Estudios, Personal..."
+                            placeholder="Personal, Profesional, Hogar..."
                             value={folderName}
                             onChange={(e) => setFolderName(e.target.value)}
                             required
@@ -572,11 +606,32 @@ const ListsTreeSidebar: React.FC<ListsTreeSidebarProps> = ({
                         <Input
                             id="list-name-input"
                             label="Nombre"
-                            placeholder="Trabajo, Hogar, Compras..."
+                            placeholder="Trabajo, Rutinas, Compras..."
                             value={listName}
                             onChange={(e) => setListName(e.target.value)}
                             required
                         />
+
+                        <div className="flex flex-col gap-1.5">
+                            <span className="text-xs font-medium text-[var(--text-secondary)]">Ícono</span>
+                            <div className="flex flex-wrap gap-1.5">
+                                {LIST_ICONS.map((emoji) => (
+                                    <button
+                                        key={emoji}
+                                        type="button"
+                                        aria-label={`Ícono ${emoji}`}
+                                        onClick={() => setListIcon(emoji)}
+                                        className={`flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border text-base transition-colors cursor-pointer ${
+                                            listIcon === emoji
+                                                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                                                : 'border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)]'
+                                        }`}
+                                    >
+                                        {emoji}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
 
                         <div className="flex flex-col gap-1.5">
                             <label htmlFor="list-folder-select" className="text-xs font-medium text-[var(--text-secondary)]">

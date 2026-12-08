@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { addDays, format } from 'date-fns';
 import { Plus } from 'lucide-react';
 import { Task } from '../../interfaces/tasks';
 import { TasksQueryParams } from '../../services/tasksServices';
 import { useListFolders, useLists } from '../../hooks/useLists';
 import { useCreateTask, useDeleteTask, useTasks, useUpdateTask } from '../../hooks/useTasks';
-import ListsTreeSidebar from './ListsTreeSidebar';
+import ListsTreeSidebar, { SmartTaskView, TaskSidebarCounts } from './ListsTreeSidebar';
 import FilterAndSortComponent from './FilterAndSortComponent';
 import TaskQuickInput from './TaskQuickInput';
 import TaskList from './TaskList';
@@ -19,6 +20,7 @@ const PAGE_SIZE = 10;
 const Tasks: React.FC = () => {
     const { toast } = useToast();
     const [selectedListId, setSelectedListId] = useState<string | null>(null);
+    const [selectedSmartView, setSelectedSmartView] = useState<SmartTaskView>('all');
     const [page, setPage] = useState(1);
     const [sortBy, setSortBy] = useState<NonNullable<TasksQueryParams['sortBy']>>('createdAt');
     const [sortDirection, setSortDirection] = useState<NonNullable<TasksQueryParams['sortDirection']>>('desc');
@@ -28,6 +30,13 @@ const Tasks: React.FC = () => {
     const listsQuery = useLists();
     const foldersQuery = useListFolders();
     const tasksQuery = useTasks({ page, limit: PAGE_SIZE, sortBy, sortDirection, listId: selectedListId });
+    const summaryTasksQuery = useTasks({
+        page: 1,
+        limit: 100,
+        sortBy: 'createdAt',
+        sortDirection: 'desc',
+        listId: null,
+    });
     const createTask = useCreateTask();
     const updateTask = useUpdateTask();
     const deleteTask = useDeleteTask();
@@ -38,8 +47,63 @@ const Tasks: React.FC = () => {
     const totalCount = tasksQuery.data?.count ?? 0;
     const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
+    const todayDate = new Date();
+    const todayKey = format(todayDate, 'yyyy-MM-dd');
+    const tomorrowKey = format(addDays(todayDate, 1), 'yyyy-MM-dd');
+    const next7EndKey = format(addDays(todayDate, 7), 'yyyy-MM-dd');
+
+    const summaryTasks = summaryTasksQuery.data?.tasks ?? tasks;
+
+    const counts: TaskSidebarCounts = useMemo(() => {
+        const byList: Record<string, number> = {};
+        let all = 0;
+        let today = 0;
+        let tomorrow = 0;
+        let next7 = 0;
+
+        for (const task of summaryTasks) {
+            if (task.completed) continue;
+            all += 1;
+            if (task.list) {
+                byList[task.list] = (byList[task.list] ?? 0) + 1;
+            }
+            const dueKey = task.dueDate?.slice(0, 10);
+            if (dueKey) {
+                if (dueKey === todayKey) today += 1;
+                if (dueKey === tomorrowKey) tomorrow += 1;
+                if (dueKey >= todayKey && dueKey <= next7EndKey) next7 += 1;
+            }
+        }
+
+        return { all, today, tomorrow, next7, byList };
+    }, [summaryTasks, todayKey, tomorrowKey, next7EndKey]);
+
+    const isSmartDateFilter = selectedListId === null && selectedSmartView !== 'all';
+
+    const displayedTasks = useMemo(() => {
+        if (!isSmartDateFilter) return tasks;
+
+        return summaryTasks.filter((task) => {
+            if (task.completed) return false;
+            const dueKey = task.dueDate?.slice(0, 10);
+            if (!dueKey) return false;
+            if (selectedSmartView === 'today') return dueKey === todayKey;
+            if (selectedSmartView === 'tomorrow') return dueKey === tomorrowKey;
+            return dueKey >= todayKey && dueKey <= next7EndKey;
+        });
+    }, [isSmartDateFilter, tasks, summaryTasks, selectedSmartView, todayKey, tomorrowKey, next7EndKey]);
+
     const handleSelectList = (listId: string | null) => {
         setSelectedListId(listId);
+        if (listId !== null) {
+            setSelectedSmartView('all');
+        }
+        setPage(1);
+    };
+
+    const handleSelectSmartView = (view: SmartTaskView) => {
+        setSelectedSmartView(view);
+        setSelectedListId(null);
         setPage(1);
     };
 
@@ -48,6 +112,12 @@ const Tasks: React.FC = () => {
             await createTask.mutateAsync({
                 title,
                 completed: false,
+                dueDate:
+                    selectedListId === null && selectedSmartView === 'today'
+                        ? todayKey
+                        : selectedListId === null && selectedSmartView === 'tomorrow'
+                        ? tomorrowKey
+                        : undefined,
                 list: selectedListId ?? undefined,
             });
             toast({ title: 'Tarea creada', variant: 'success' });
@@ -128,6 +198,9 @@ const Tasks: React.FC = () => {
                         lists={lists}
                         folders={folders}
                         selectedListId={selectedListId}
+                        selectedSmartView={selectedSmartView}
+                        counts={counts}
+                        onSelectSmartView={handleSelectSmartView}
                         onSelectList={handleSelectList}
                     />
                 </div>
@@ -136,7 +209,9 @@ const Tasks: React.FC = () => {
                     <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
                         <TaskQuickInput onCreateQuickTask={handleQuickCreate} isSubmitting={createTask.isPending} />
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                            <span className="text-xs text-[var(--text-muted)]">{totalCount} tareas en total</span>
+                            <span className="text-xs text-[var(--text-muted)]">
+                                {isSmartDateFilter ? displayedTasks.length : totalCount} tareas en total
+                            </span>
                             <FilterAndSortComponent
                                 sortBy={sortBy}
                                 sortDirection={sortDirection}
@@ -161,7 +236,7 @@ const Tasks: React.FC = () => {
                         </div>
                     ) : (
                         <TaskList
-                            tasks={tasks}
+                            tasks={displayedTasks}
                             lists={lists}
                             onToggleComplete={handleToggleComplete}
                             onSelectTask={(task) => {
@@ -172,7 +247,7 @@ const Tasks: React.FC = () => {
                         />
                     )}
 
-                    {totalPages > 1 && (
+                    {!isSmartDateFilter && totalPages > 1 && (
                         <div className="flex items-center justify-between pt-2">
                             <Button
                                 variant="outline"

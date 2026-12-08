@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { format } from 'date-fns';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Tasks from '../components/tasks/Tasks';
@@ -175,5 +176,43 @@ describe('Tasks & Lists Flow', () => {
                 { id: 'l1', order: 0, folder: 'f1' },
             ]);
         });
+    });
+
+    it('muestra vistas rápidas Buzón de entrada, Hoy, Mañana, Próximos 7 días y filtra por Hoy', async () => {
+        const todayKey = format(new Date(), 'yyyy-MM-dd');
+
+        vi.mocked(listFoldersService.getAll).mockResolvedValue([]);
+        vi.mocked(taskListsService.getAll).mockResolvedValue([]);
+        vi.mocked(tasksService.getAll).mockResolvedValue({
+            tasks: [
+                {
+                    _id: 't-today',
+                    title: 'Reunión diaria',
+                    completed: false,
+                    dueDate: `${todayKey}T00:00:00.000Z`,
+                    creator: 'u1',
+                },
+                {
+                    _id: 't-nodate',
+                    title: 'Sin vencimiento',
+                    completed: false,
+                    creator: 'u1',
+                },
+            ],
+            count: 2,
+        });
+
+        const user = userEvent.setup();
+        renderWithProviders(<Tasks />);
+
+        expect(await screen.findByText('Buzón de entrada')).toBeInTheDocument();
+        expect(screen.getByText('Hoy')).toBeInTheDocument();
+        expect(screen.getByText('Mañana')).toBeInTheDocument();
+        expect(screen.getByText('Próximos 7 días')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: /Hoy/i }));
+
+        expect(screen.getByText('Reunión diaria')).toBeInTheDocument();
+        expect(screen.queryByText('Sin vencimiento')).not.toBeInTheDocument();
     });
 });
